@@ -1,0 +1,9 @@
+# Base image build context
+.git/
+.idea/
+node_modules/
+build/
+.gradle/
+*.log
+.env*
+coverage/

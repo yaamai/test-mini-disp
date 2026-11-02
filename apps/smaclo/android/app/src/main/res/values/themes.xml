@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme.
+         Color tokens are intentionally NOT overridden: Theme.Smaclo used to
+         hardcode Material3 baseline-light values, which paired light button
+         containers with the night parent's light content colors (invisible
+         text in dark mode, 005 FR-027). The M3 parent supplies identical
+         light values and correct night values. -->
+    <style name="Theme.Smaclo" parent="Theme.Material3.DayNight.NoActionBar" tools:targetApi="35">
+        <!-- Android -->
+        <item name="android:statusBarColor">@color/smaclo_primary</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+
+        <!-- targetSdk 35 forces edge-to-edge; opt out so content stays below the
+             status bar/camera cutout (post-validation feedback: status bar overlapped
+             the toolbar). Ignored below API 35. -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bottom-nav item colors (004 FR-019; theme-attr based since 005 FR-028):
+     follows colorPrimary/colorSecondary so dark mode gets the bright M3 night
+     values instead of the previous fixed dark resources on a dark bar. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:color="?attr/colorPrimary"
+        android:state_selected="true" />
+    <item android:color="?attr/colorSecondary" />
+</selector>

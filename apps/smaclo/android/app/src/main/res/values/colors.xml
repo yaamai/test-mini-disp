@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Primary -->
+    <color name="smaclo_primary">#FF6750A4</color>
+    <color name="smaclo_primary_container">#FFEADDFF</color>
+    <color name="smaclo_on_primary">#FFFFFFFF</color>
+
+    <!-- Secondary -->
+    <color name="smaclo_secondary">#FF625B71</color>
+    <color name="smaclo_secondary_container">#FFE8DEF8</color>
+    <color name="smaclo_on_secondary">#FFFFFFFF</color>
+
+    <!-- Error -->
+    <color name="smaclo_error">#FFB3261E</color>
+    <color name="smaclo_on_error">#FFFFFFFF</color>
+
+    <!-- Status -->
+    <color name="smaclo_status_connected">#FF4CAF50</color>
+    <color name="smaclo_status_connecting">#FFFFC107</color>
+    <color name="smaclo_status_disconnected">#FF9E9E9E</color>
+    <color name="smaclo_status_error">#FFF44336</color>
+
+    <!-- Weather Stale -->
+    <color name="smaclo_weather_stale">#FFFF9800</color>
+    <color name="smaclo_weather_fresh">#FF4CAF50</color>
+
+    <!-- Launcher -->
+    <color name="ic_launcher_background">#FF6750A4</color>
+</resources>

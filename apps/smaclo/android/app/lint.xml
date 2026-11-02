@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Disable specific lint checks that are not relevant for this project -->
+    <issue id="HardcodedText" severity="warning" />
+    <issue id="ContentDescription" severity="warning" />
+
+    <!-- BLE-related false positives -->
+    <issue id="MissingPermission" severity="error">
+        <ignore regexp=".*BleManager.*" />
+        <ignore regexp=".*BlePayloadValidator.*" />
+    </issue>
+
+    <!-- Allow using deprecated APIs when necessary for BLE compatibility -->
+    <issue id="Deprecated" severity="warning" />
+
+    <!-- Treat all warnings as errors in CI -->
+    <issue id="LintError" severity="fatal" />
+</lint>

@@ -1,0 +1,60 @@
+# Detekt configuration for smaclo
+# https://detekt.dev/docs/gettingstarted/configuration/
+
+build:
+  maxIssues: 0
+
+complexity:
+  LongMethod:
+    threshold: 100
+  LongParameterList:
+    functionThreshold: 8
+    constructorThreshold: 8
+  TooManyFunctions:
+    thresholdInClasses: 20
+    thresholdInObjects: 20
+    thresholdInInterfaces: 20
+  CyclomaticComplexMethod:
+    threshold: 25
+
+style:
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    maxLineLength: 140
+    excludePackageStatements: true
+    excludeImportStatements: true
+  WildcardImport:
+    active: false
+  ReturnCount:
+    max: 4
+  ThrowsCount:
+    max: 6
+  UnusedPrivateMember:
+    ignoreAnnotated: ['Override', 'Test']
+
+exceptions:
+  TooGenericExceptionCaught:
+    active: false
+  SwallowedException:
+    active: false
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable', 'Test']
+  VariableNaming:
+    ignoreAnnotated: ['Composable']
+
+empty-blocks:
+  EmptyFunctionBlock:
+    ignoreOverridden: true
+
+potential-bugs:
+  UnsafeCast:
+    active: false
+
+comments:
+  UndocumentedPublicClass:
+    active: false
+  UndocumentedPublicFunction:
+    active: false

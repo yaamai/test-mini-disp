@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">smaclo</string>
+
+    <!-- OpenWeatherMap API Key (replace with your actual key) -->
+    <string name="openweathermap_api_key" translatable="false">YOUR_API_KEY_HERE</string>
+
+    <!-- Main Activity -->
+    <string name="connection_status_disconnected">Disconnected</string>
+    <string name="connection_status_connecting">Connecting…</string>
+    <string name="connection_status_connected">Connected</string>
+    <string name="connection_status_error">Connection Error</string>
+    <string name="sync_now">Sync Now</string>
+    <string name="paired_display_address">Display Address</string>
+
+    <!-- BLE Device Picker -->
+    <string name="select_display">Select Display</string>
+    <string name="scanning_for_display">Scanning for displays…</string>
+    <string name="scan_all_devices">All devices</string>
+    <string name="bluetooth_disabled">Bluetooth is disabled. Enable Bluetooth and try again.</string>
+    <string name="scan_failed">BLE scan failed</string>
+    <string name="display_connected">Connected to display</string>
+    <string name="display_connect_failed">Failed to connect: %1$s</string>
+    <string name="unknown_device">Unknown device</string>
+    <string name="disconnect_display">Disconnect</string>
+    <string name="display_disconnected_manual">Display disconnected — auto-connect paused</string>
+
+    <!-- Diagnostics Log (FR-008) -->
+    <string name="view_logs">View Logs</string>
+    <string name="diagnostics_log_title">Diagnostics Log</string>
+    <string name="clear_log">Clear</string>
+    <string name="log_entry_count">%1$d / %2$d entries</string>
+    <string name="log_line_copied">Log line copied to clipboard</string>
+
+    <string name="weather_status">Weather</string>
+    <string name="weather_stale_indicator">Stale — showing last cached data</string>
+    <string name="weather_not_available">Weather data not available</string>
+    <string name="weather_sent_line">Sent: %1$s</string>
+    <string name="weather_sent_coords">Sent coordinates: %1$s</string>
+    <string name="weather_no_coords">No coordinates sent (city search)</string>
+
+    <!-- Weather API Key (FR-009) -->
+    <string name="weather_api_key_button">API key</string>
+    <string name="weather_api_key_title">OpenWeatherMap API key</string>
+    <string name="weather_api_key_hint">API key</string>
+    <string name="weather_api_key_save">Save</string>
+    <string name="weather_api_key_clear">Clear</string>
+    <string name="weather_api_key_status_set">API key: configured</string>
+    <string name="weather_api_key_status_not_set">API key: not set — weather updates are skipped</string>
+    <string name="weather_api_key_website">Get an API key: https://openweathermap.org</string>
+
+    <!-- Permission Messages -->
+    <string name="permission_bluetooth_required">Bluetooth permission is required to connect to the display</string>
+    <string name="permission_location_required">Location permission is required for BLE scanning</string>
+    <string name="permission_notifications_required">Notification access is required to forward notifications</string>
+    <string name="grant_permissions">Grant Permissions</string>
+
+    <!-- Notification Channel -->
+    <string name="notification_channel_sync_name">BLE Sync Service</string>
+    <string name="notification_channel_sync_description">Keeps BLE connection alive for time sync, notifications, and weather updates</string>
+    <string name="notification_sync_title">smaclo is running</string>
+    <string name="notification_sync_text">Maintaining connection to display</string>
+
+    <!-- Errors -->
+    <string name="error_ble_unavailable">Bluetooth LE is not available on this device</string>
+    <string name="error_weather_api">Failed to fetch weather data</string>
+
+    <!-- Notification Test Workbench (002, shared chrome) -->
+    <string name="workbench_title">Notifications</string>
+    <string name="workbench_access_guidance">Notification access is not enabled for smaclo. Enable it to capture notifications and forward them to the display.</string>
+    <string name="workbench_access_action">Open notification access settings</string>
+    <string name="workbench_empty_history">No notifications captured this session</string>
+    <string name="workbench_empty_rules">No rules defined</string>
+    <string name="workbench_rules">Rules</string>
+    <string name="workbench_delete">Delete</string>
+    <string name="workbench_save">Save</string>
+
+    <!-- Rule editor & rules list (002 US2, contracts C4) -->
+    <string name="workbench_add_rule">Add rule</string>
+    <string name="workbench_rule_create_title">New rule</string>
+    <string name="workbench_rule_edit_title">Edit rule</string>
+    <string name="workbench_rule_edit">Edit</string>
+    <string name="workbench_rule_target_label">Match against</string>
+    <string name="workbench_rule_target_content">Notification content</string>
+    <string name="workbench_rule_target_package">Source package</string>
+    <string name="workbench_rule_matcher_label">Matcher</string>
+    <string name="workbench_rule_matcher_substring">Contains text</string>
+    <string name="workbench_rule_matcher_regex">Regular expression</string>
+    <string name="workbench_rule_pattern_label">Pattern</string>
+    <string name="workbench_rule_expectation_label">Expectation</string>
+    <string name="workbench_rule_expect_must_match">Must match</string>
+    <string name="workbench_rule_expect_must_not">Must not match</string>
+    <string name="workbench_rule_icon_label">Send icon</string>
+    <string name="workbench_rule_format_label">Message format (optional) · tokens: {title} {body} {package} {1}-{9}</string>
+
+    <!-- Bottom navigation (003 FR-018) -->
+    <string name="nav_home">Home</string>
+    <string name="nav_notifications">Notifications</string>
+    <string name="nav_logs">Logs</string>
+    <!-- Last sync lines (004 FR-025; one line per kind since 005 FR-029) -->
+    <string name="last_sync_line">%1$s · %2$s · %3$s</string>
+    <string name="last_sync_time">Time sync</string>
+    <string name="last_sync_weather">Weather</string>
+    <string name="last_sync_failed">failed</string>
+    <!-- Sync interval settings (005 FR-030; flexible presets+custom 006 FR-032) -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_time_interval_label">Time sync interval</string>
+    <string name="settings_weather_interval_label">Weather update interval</string>
+    <string name="settings_time_interval_updated">Time sync: %1$s</string>
+    <string name="settings_weather_interval_updated">Weather update: %1$s</string>
+    <string name="settings_time_option">Every %1$d min</string>
+    <string name="settings_weather_option">Every %1$d h</string>
+    <string name="settings_custom_option">Custom…</string>
+    <string name="settings_custom_time_display">Custom (%1$d min)</string>
+    <string name="settings_custom_weather_display">Custom (%1$d h)</string>
+    <string name="settings_custom_range_time">Allowed: %1$d–%2$d minutes</string>
+    <string name="settings_custom_range_weather">Allowed: %1$d–%2$d hours</string>
+    <string name="settings_custom_invalid">Enter a whole number between %1$d and %2$d</string>
+    <!-- Index 0 = auto (package-mapped); index n = protocol icon value n-1 (0-8) -->
+    <string-array name="workbench_rule_icon_choices">
+        <item>Auto (from app)</item>
+        <item>Instagram</item>
+        <item>Whatsapp</item>
+        <item>X (Twitter)</item>
+        <item>Facebook</item>
+        <item>WeChat</item>
+        <item>iMessage</item>
+        <item>Viber</item>
+        <item>LINE</item>
+    </string-array>
+    <string name="workbench_rule_error_empty">Pattern cannot be empty</string>
+    <string name="workbench_rule_error_too_long">Pattern must be at most 200 characters</string>
+    <string name="workbench_rule_error_regex">Invalid regular expression</string>
+    <string name="workbench_rule_error_format_too_long">Format must be at most 200 characters</string>
+    <string name="workbench_rule_invalid">invalid pattern</string>
+    <string name="workbench_rule_delete_confirm">Delete this rule?</string>
+    <string name="workbench_prefill_content">Rule from content</string>
+    <string name="workbench_prefill_package">Rule from package</string>
+    <string name="workbench_matched">matched</string>
+
+    <!-- Resend (002 US3, contracts C3) -->
+    <string name="workbench_resend">Resend</string>
+    <string name="workbench_resend_sending">Sending…</string>
+    <string name="workbench_resend_success">Sent</string>
+    <string name="workbench_resend_not_connected">Display not connected</string>
+    <string name="workbench_resend_failed">Failed: %1$s</string>
+</resources>

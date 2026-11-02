@@ -1,0 +1,28 @@
+0c 00 00 08 00 41 00 42 00 43 00 44
+
+Position  Hex  Meaning
+[0]	0c head MESSAGE DATA
+[1]	00 subHead 0
+[2] 00 icon
+[3] 08 message length in UTF16
+[4-11] - message in UTF16
+
+icon
+0 = Instagram
+1 = invalid
+2 = whatsapp
+3 = X
+4 = Facebook
+5 = Wechat
+6 = imessage
+7 = viber
+8 = LINE
+
+Phone state flag	✅	byte[3] bit 7
+Message state flag	✅	byte[3] bit 6
+Wechat flag	✅	byte[3] bit 5
+Facebook flag	✅	byte[3] bit 4
+Twitter flag	✅	byte[3] bit 3
+Whatsapp flag	✅	byte[3] bit 2
+QQ flag	✅	byte[3] bit 1
+Instagram flag	✅	byte[3] bit 0
