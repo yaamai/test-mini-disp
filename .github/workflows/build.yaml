@@ -9,13 +9,16 @@ jobs:
     container: mingc/android-build-box:latest
 
     steps:
+
     - uses: actions/checkout@v3
+
     - uses: actions/cache@v3
       with:
         path: /root/.gradle/caches
         key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle') }}
         restore-keys: |
           ${{ runner.os }}-gradle-
+
     - name: Build
       run: |
         ls -al
@@ -23,8 +26,19 @@ jobs:
         cd apps/smaclo
         bash ./gradlew assemble
         find . -name "*.apk"
+
+    - uses: r0adkll/sign-android-release@v1
+      name: Sign app APK
+      # ID used to access action output
+      id: sign_apk
+      with:
+        releaseDirectory: apps/smaclo/android/app/build/outputs/apk/release
+        signingKeyBase64: ${{ secrets.SIGNING_KEY }}
+        alias: ${{ secrets.KEYSTORE_ALIAS }}
+        keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
+
     - name: Archive apk
       uses: actions/upload-artifact@v4
       with:
         name: apk
-        path: apps/smaclo/android/app/build/outputs/apk/debug/
+        path: ${{steps.sign_apk.outputs.signedReleaseFile}}
