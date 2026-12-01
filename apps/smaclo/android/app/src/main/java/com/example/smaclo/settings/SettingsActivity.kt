@@ -44,7 +44,60 @@ class SettingsActivity : AppCompatActivity() {
 
         setupTimeSyncSpinner()
         setupWeatherIntervalSpinner()
+        setupReconnectSpinners()
         setupPackageFilter()
+    }
+
+    /**
+     * Connection recovery timers (008 FR-039): fixed preset spinners for the
+     * reconnect burst size and its base delay, straight to [AppSettings].
+     */
+    private fun setupReconnectSpinners() {
+        val retries = AppSettings.RECONNECT_ATTEMPT_CHOICES.toList()
+        binding.spinnerReconnectRetries.adapter = spinnerAdapter(retries.map { retriesLabel(it) })
+        binding.spinnerReconnectRetries.onItemSelectedListener =
+            object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long,
+                ) {
+                    val attempts = retries[position]
+                    if (attempts == appSettings.reconnectAttempts) {
+                        return
+                    }
+                    appSettings.reconnectAttempts = attempts
+                    AppLogger.i(TAG, "Reconnect retries updated: ${retriesLabel(attempts)}")
+                    showToast(getString(R.string.settings_reconnect_retries_updated, retriesLabel(attempts)))
+                }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            }
+        binding.spinnerReconnectRetries.setSelection(retries.indexOf(appSettings.reconnectAttempts).coerceAtLeast(0))
+
+        val intervals = AppSettings.RECONNECT_BASE_DELAY_CHOICES.toList()
+        binding.spinnerReconnectInterval.adapter = spinnerAdapter(intervals.map { intervalLabel(it) })
+        binding.spinnerReconnectInterval.onItemSelectedListener =
+            object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long,
+                ) {
+                    val delayMs = intervals[position]
+                    if (delayMs == appSettings.reconnectBaseDelayMs) {
+                        return
+                    }
+                    appSettings.reconnectBaseDelayMs = delayMs
+                    AppLogger.i(TAG, "Reconnect interval updated: ${intervalLabel(delayMs)}")
+                    showToast(getString(R.string.settings_reconnect_interval_updated, intervalLabel(delayMs)))
+                }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            }
+        binding.spinnerReconnectInterval.setSelection(intervals.indexOf(appSettings.reconnectBaseDelayMs).coerceAtLeast(0))
     }
 
     /** Package filter section (007 FR-036): temporary switch + list editor. */
@@ -286,6 +339,15 @@ class SettingsActivity : AppCompatActivity() {
     private fun timeLabel(minutes: Int): String = getString(R.string.settings_time_option, minutes)
 
     private fun weatherLabel(hours: Int): String = getString(R.string.settings_weather_option, hours)
+
+    private fun retriesLabel(attempts: Int): String =
+        if (attempts == 0) {
+            getString(R.string.settings_reconnect_retries_off)
+        } else {
+            getString(R.string.settings_reconnect_retries_option, attempts)
+        }
+
+    private fun intervalLabel(delayMs: Long): String = getString(R.string.settings_reconnect_interval_option, delayMs / 1_000)
 
     private fun showToast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()

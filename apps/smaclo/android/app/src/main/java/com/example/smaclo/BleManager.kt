@@ -59,12 +59,6 @@ class BleManager(private val context: Context) {
     private val _connectedDeviceAddress = MutableStateFlow<String?>(null)
     val connectedDeviceAddress: StateFlow<String?> = _connectedDeviceAddress.asStateFlow()
 
-    /** Reconnection callback - called when device reconnects. */
-    var onReconnected: (() -> Unit)? = null
-
-    /** Disconnection callback - called when connection is lost. */
-    var onDisconnected: (() -> Unit)? = null
-
     /**
      * Check if BLE is available on this device.
      */
@@ -226,7 +220,6 @@ class BleManager(private val context: Context) {
                                         releaseGatt(gatt)
                                         _connectionStatus.value = ConnectionStatus.DISCONNECTED
                                         _connectedDeviceAddress.value = null
-                                        mainHandler.post { onDisconnected?.invoke() }
 
                                         if (continuation.isActive) {
                                             continuation.resumeWithException(

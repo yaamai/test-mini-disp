@@ -9,19 +9,15 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.example.smaclo.BleManager
-import com.example.smaclo.BleManagerTransportAdapter
 import com.example.smaclo.MainActivity
 import com.example.smaclo.R
-import com.example.smaclo.TimeSyncManager
-import com.example.smaclo.connection.AutoConnectPolicy
+import com.example.smaclo.connection.ConnectionManager
 import com.example.smaclo.data.AppSettings
 import com.example.smaclo.log.AppLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 
 /**
  * Foreground service that keeps the BLE connection alive for periodic sync operations.
@@ -30,29 +26,16 @@ import kotlinx.coroutines.launch
  * foregroundServiceType="connectedDevice" as declared in AndroidManifest.xml.
  *
  * Responsibilities:
- * - Maintain BLE connection (skipped while manual disconnect is in effect, 003 FR-011)
- * - Coordinate time sync and weather updates
- * - Handle notification transfer queue
- * - Release its GATT connection on demand via [releaseConnection] (manual disconnect)
+ * - Ask the single connection owner ([ConnectionManager]) to (re)connect on
+ *   start, skipped while a manual disconnect is in effect (003 FR-011)
+ * - Serve as the Android-visible anchor for the sync notification
+ *
+ * It owns no GATT link of its own (008 FR-037): disconnecting the display
+ * is [ConnectionManager.manualDisconnect]'s job, not onDestroy's.
  */
 class SyncForegroundService : Service() {
     private var notificationManager: NotificationManager? = null
-    private lateinit var bleManager: BleManager
     private lateinit var appSettings: AppSettings
-    private lateinit var timeSyncManager: TimeSyncManager
-
-    /** Transport wrapper published to [TransferBus] after a successful connect (T003). */
-    private val bleTransport =
-        object : NotificationTransferService.BleTransport {
-            override suspend fun writeData(payload: ByteArray) {
-                bleManager.writeData(payload)
-            }
-
-            override val isConnected: Boolean
-                get() =
-                    bleManager.connectionStatus.value ==
-                        com.example.smaclo.data.ConnectionStatus.CONNECTED
-        }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -60,9 +43,7 @@ class SyncForegroundService : Service() {
         super.onCreate()
         AppLogger.i(TAG, "SyncForegroundService created")
 
-        bleManager = BleManager(this)
         appSettings = AppSettings(this)
-        timeSyncManager = TimeSyncManager(BleManagerTransportAdapter(bleManager))
 
         instance = this
 
@@ -77,8 +58,9 @@ class SyncForegroundService : Service() {
     ): Int {
         AppLogger.d(TAG, "SyncForegroundService started")
 
-        // Connect to paired display if available
-        connectToDisplay()
+        // Single-owner auto connect: full burst from cold start, one attempt
+        // while deferred, nothing while suspended/connected (008 FR-037/038)
+        ConnectionManager.requestAutoConnect()
 
         // Service runs until explicitly stopped
         return START_STICKY
@@ -92,20 +74,8 @@ class SyncForegroundService : Service() {
         super.onDestroy()
         AppLogger.i(TAG, "SyncForegroundService destroyed")
         instance = null
-        TransferBus.clear(bleTransport)
         serviceScope.cancel()
-        bleManager.cleanup()
-    }
-
-    /**
-     * Release this service's GATT connection on behalf of a manual disconnect
-     * (003 FR-011): clears its published transport and disconnects, so the
-     * display link is actually free for other apps.
-     */
-    fun releaseConnection() {
-        AppLogger.i(TAG, "Releasing service BLE connection (manual disconnect)")
-        TransferBus.clear(bleTransport)
-        bleManager.disconnect()
+        // The single link stays with ConnectionManager (008 FR-037)
     }
 
     /**
@@ -113,34 +83,6 @@ class SyncForegroundService : Service() {
      */
     fun getNotificationTransferService(): NotificationTransferService {
         return TransferBus.transfer
-    }
-
-    private fun connectToDisplay() {
-        val displayAddress = appSettings.pairedDisplayAddress
-        if (displayAddress == null) {
-            AppLogger.w(TAG, "No display paired")
-            return
-        }
-
-        // 003 FR-011: never auto-reconnect while a manual disconnect is in effect
-        if (AutoConnectPolicy.decide(appSettings.autoConnectSuspended) == AutoConnectPolicy.Decision.SKIP) {
-            AppLogger.i(TAG, "Auto-connect skipped: manual disconnect in effect")
-            return
-        }
-
-        serviceScope.launch {
-            try {
-                bleManager.connect(displayAddress)
-                AppLogger.i(TAG, "Connected to display $displayAddress")
-
-                // Publish the live transport for the listener / workbench resend,
-                // then drain the shared retry queue after reconnect.
-                TransferBus.publish(bleTransport)
-                TransferBus.transfer.drainQueue(bleTransport)
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "Failed to connect to display", e)
-            }
-        }
     }
 
     private fun createNotificationChannel() {

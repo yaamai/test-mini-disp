@@ -204,14 +204,37 @@ to the clipboard and shows a confirmation toast.
 
 #### Connection management & bottom navigation (003 FR-011/FR-018)
 
+- **Single connection owner (008 FR-037)**: `ConnectionManager` owns the
+  only `BleManager`/GATT link and the one `connectionStatus` flow everyone
+  reads (Home status, `TransferBus` publish/clear, transfer gate). It
+  publishes the transport and drains the notification retry queue on every
+  transition to CONNECTED, and runs the reconnect policy on every
+  transition away from it. The foreground service and the alarm jobs no
+  longer open GATT connections of their own: the service asks
+  `requestAutoConnect()` on start, the jobs call `ensureConnected()` and
+  write on the live link.
+- **Battery-bounded auto-reconnect (008 FR-038)**: after an *unexpected*
+  drop the link re-enters a burst - first attempt immediately, then
+  1 s, 2 s, 4 s, 8 s, 16 s (30 s cap, `ReconnectPolicy`) - without
+  scanning or wakelocks. A connection that survives 60 s resets the flap
+  counter; 3 connections that die within 60 s each, or an exhausted burst,
+  defer the radio completely until the next trigger (time-sync alarm,
+  weather alarm, service start, Sync now, device selection - a trigger
+  while deferred fires exactly one attempt, a trigger mid-burst is
+  ignored). Worst-case recovery is bounded by the time-sync interval.
+- **Settings → Connection recovery (008 FR-039)**: *Reconnect retries*
+  (Off / 3 / 5 / 10, default 5) and *Reconnect interval* (1 s / 2 s / 5 s,
+  default 1 s base delay, doubling per attempt). Off = no burst at all;
+  recovery rides the periodic alarms only.
 - While CONNECTED/RECONNECTING the connection card shows a **Disconnect**
-  button: it closes both GATT owners (the activity's and the foreground
-  service's), stops the service, sets `AppSettings.autoConnectSuspended`, and
-  makes every automatic connect path skip with a log line - foreground-service
-  start, the 10-minute time-sync job and the 6-hour weather job (each alarm
-  still reschedules itself; the service stays down until a reconnect).
-  **Sync now** and **Select display** clear the flag, restart the service,
-  connect, and drain the notification queue.
+  button: `ConnectionManager.manualDisconnect()` sets
+  `AppSettings.autoConnectSuspended`, cancels every pending reconnect
+  timer, tears down the single link (transport is cleared with it) and
+  stops the service - every automatic path (service start, time-sync job,
+  weather job, burst) then skips with a log line (each alarm still
+  reschedules itself). **Sync now** and **Select display** clear the flag
+  and connect immediately through the same owner, draining the
+  notification queue via the CONNECTED hook.
 - The main screen, workbench and log screen share a bottom navigation bar
   (**Home / Notifications / Logs**); tab switches use
   `FLAG_ACTIVITY_REORDER_TO_FRONT` so screens are never duplicated, and the
@@ -225,9 +248,10 @@ to the clipboard and shows a confirmation toast.
 
 - **GATT release on every path** (004 FR-023): `BleManager.releaseGatt()`
   closes the client on connect-start (double-connect), remote disconnect,
-  service-discovery failure and connect errors; the alarm receiver's
-  time-sync/weather jobs clean up in a `finally`. A display disconnected via
-  **Disconnect** therefore reappears in the scan list.
+  service-discovery failure and connect errors. A display disconnected via
+  **Disconnect** therefore reappears in the scan list. *(008 correction:
+  the alarm receiver's per-job `cleanup()` is gone - the single link now
+  persists past each job and only `ConnectionManager` releases it.)*
 - **Scan button never sticks** (004 FR-024): the scan coroutine's cleanup
   runs under `NonCancellable`, so dismissing the device dialog with an
   outside tap re-enables **Select** immediately.
@@ -274,30 +298,31 @@ to the clipboard and shows a confirmation toast.
 ## Architecture
 
 ```
-SmacloApplication              rule store attach + load on startup (003 FR-016)
+SmacloApplication              rule store attach + ConnectionManager init (003 FR-016, 008 FR-037)
+ConnectionManager              single BLE owner: GATT link, status flow, reconnect policy, TransferBus publish/drain (008 FR-037/038)
 MainActivity
-├── BleManager                 scan / connect / GATT write (+ Disconnect, 003 FR-011)
+├── ConnectionManager.bleManager  scan / connect / GATT write via the single owner (+ Disconnect, 003 FR-011)
 ├── TimeSyncManager            encode + write time, retry w/ backoff
 ├── NotificationTransferService encode + queue + drain (+ no-queue transferNow)
 ├── WeatherManager             fetch (Retrofit) → encode → write, stale fallback
 ├── WeatherApiKey              resolve runtime key → strings.xml default (FR-009)
 ├── SyncScheduler              AlarmManager exact alarms (10 min / 6 h defaults; configurable 005 FR-030)
 ├── SyncIntervalOptions        interval presets, bounds, clamps (005 FR-030, 006)
-├── SyncForegroundService      keep BLE link alive (+ publishes TransferBus)
+├── SyncForegroundService      FGS anchor; asks ConnectionManager to (re)connect on start (008 FR-037)
 ├── LastSyncTracker            per-kind last sync records for the Home block (004 FR-025)
 ├── SmacloNotificationListenerService  package filter → capture → history → rule gate → transfer/queue (007 FR-036)
-├── TransferBus                process-wide live transport + shared queue
+├── TransferBus                process-wide live transport + shared queue (published only while connected, 008)
 ├── WorkbenchActivity          Notifications screen (002; title 005 FR-026)
 ├── RuleEditActivity           rule create/edit screen (002 C4, composite conditions 007 FR-034)
 ├── RuleDebugActivity          per-entry match debugger (007 FR-035)
-└── SettingsActivity           sync interval settings + package filter (005 FR-030, 007 FR-036)
+└── SettingsActivity           sync intervals + Connection recovery timers + package filter (005/006/007/008)
 ```
 
 Key packages:
 
 - `ble` — protocol encoders, payload validator, icon mapper, UTF-16 big-endian codec, weather payload formatter
 - `weather` — Retrofit API, OpenWeatherMap code mapper, repository, location provider, coordinate obfuscator
-- `connection` — AutoConnectPolicy (disconnect/suspend decisions, 003 FR-011)
+- `connection` — ConnectionManager (single connection owner, 008 FR-037), ReconnectPolicy (bounded burst → defer → trigger, 008 FR-038), AutoConnectPolicy (disconnect/suspend decisions, 003 FR-011)
 - `data` — Smartphone, Display, NotificationSummary, WeatherData models
 - `schedule` — SyncScheduler, SyncAlarmReceiver
 - `service` — foreground service, notification listener/transfer, TransferBus

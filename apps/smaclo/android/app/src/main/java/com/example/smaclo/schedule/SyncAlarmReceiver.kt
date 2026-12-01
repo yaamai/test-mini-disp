@@ -3,13 +3,13 @@ package com.example.smaclo.schedule
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.example.smaclo.BleManager
 import com.example.smaclo.BleManagerTransportAdapter
 import com.example.smaclo.LastSyncRecord
 import com.example.smaclo.LastSyncTracker
 import com.example.smaclo.TimeSyncManager
 import com.example.smaclo.WeatherManager
 import com.example.smaclo.connection.AutoConnectPolicy
+import com.example.smaclo.connection.ConnectionManager
 import com.example.smaclo.data.AppSettings
 import com.example.smaclo.log.AppLogger
 import com.example.smaclo.service.SyncForegroundService
@@ -62,7 +62,6 @@ class SyncAlarmReceiver : BroadcastReceiver() {
         AppLogger.d(TAG, "Executing time sync job")
 
         coroutineScope.launch {
-            val bleManager = BleManager(context)
             try {
                 val appSettings = AppSettings(context)
 
@@ -73,17 +72,21 @@ class SyncAlarmReceiver : BroadcastReceiver() {
                     return@launch
                 }
 
-                val transport = BleManagerTransportAdapter(bleManager)
-                val timeSyncManager = TimeSyncManager(transport)
-
-                // Connect to paired display
                 val displayAddress = appSettings.pairedDisplayAddress
                 if (displayAddress == null) {
                     AppLogger.w(TAG, "No display paired, skipping time sync")
                     return@launch
                 }
 
-                bleManager.connect(displayAddress)
+                // 008 FR-037: reuse the single link (bounded wait) instead of
+                // opening a transient GATT of our own.
+                if (!ConnectionManager.ensureConnected()) {
+                    AppLogger.i(TAG, "Time sync skipped: no connection available")
+                    return@launch
+                }
+
+                val transport = BleManagerTransportAdapter(ConnectionManager.bleManager)
+                val timeSyncManager = TimeSyncManager(transport)
 
                 // Perform time sync
                 val result = timeSyncManager.syncNow()
@@ -121,11 +124,9 @@ class SyncAlarmReceiver : BroadcastReceiver() {
                         at = Instant.now(),
                     ),
                 )
-            } finally {
-                // 004 FR-023: release the GATT on every exit path so the
-                // display stops counting as "connected" to Android.
-                bleManager.cleanup()
             }
+            // No GATT cleanup here (008 FR-037): the link belongs to
+            // ConnectionManager and survives past this job.
         }
     }
 
@@ -133,7 +134,6 @@ class SyncAlarmReceiver : BroadcastReceiver() {
         AppLogger.d(TAG, "Executing weather update job")
 
         coroutineScope.launch {
-            val bleManager = BleManager(context)
             try {
                 val appSettings = AppSettings(context)
 
@@ -168,7 +168,7 @@ class SyncAlarmReceiver : BroadcastReceiver() {
                 val transport =
                     object : WeatherManager.BleTransport {
                         override suspend fun writeData(payload: ByteArray) {
-                            bleManager.writeData(payload)
+                            ConnectionManager.bleManager.writeData(payload)
                         }
                     }
 
@@ -181,7 +181,11 @@ class SyncAlarmReceiver : BroadcastReceiver() {
                         currentLocation = { WeatherLocationProvider.getCurrentLocation(context) },
                     )
 
-                bleManager.connect(displayAddress)
+                // 008 FR-037: reuse the single link instead of a transient GATT
+                if (!ConnectionManager.ensureConnected()) {
+                    AppLogger.i(TAG, "Weather update skipped: no connection available")
+                    return@launch
+                }
 
                 val result = weatherManager.updateWeather()
 
@@ -228,9 +232,9 @@ class SyncAlarmReceiver : BroadcastReceiver() {
                     ),
                 )
             } finally {
-                // 004 FR-023: release the GATT on every exit path so the
-                // display stops counting as "connected" to Android.
-                bleManager.cleanup()
+                // 004 FR-023 honored without touching the link: the single
+                // GATT stays with ConnectionManager (008 FR-037); we only
+                // make sure the anchor service is back up.
                 ensureForegroundService(context)
             }
         }

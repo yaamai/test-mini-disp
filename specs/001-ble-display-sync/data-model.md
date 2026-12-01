@@ -49,6 +49,12 @@
 | last_weather | String | Last weather information shown | Optional |
 | connection_status | String | Current BLE connection state | Enum: [disconnected, connected, reconnecting] |
 
+> **008 FR-037 note**: `connection_status` is owned by the single
+> connection owner (`ConnectionManager`); the Home UI, `TransferBus`
+> publish/clear and the transfer gate all read that one flow. Previously
+> each `BleManager` instance kept a private status that could diverge
+> (analysis: `specs/001-ble-display-sync/connection-recovery.md` §4.5).
+
 **Relationships**:
 - belongs_to_one_smartphone: Paired smartphone instance
 

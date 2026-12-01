@@ -26,6 +26,12 @@ data class Display(
  * - connected --(timeout)--> reconnecting
  * - reconnecting --(success)--> connected
  * - reconnecting --(failure)--> disconnected
+ *
+ * Driven in production by [com.example.smaclo.connection.ConnectionManager]
+ * (008 FR-037): it owns the single GATT link and runs ReconnectPolicy on
+ * every transition (unexpected drop -> bounded burst -> defer -> trigger).
+ * This enum stays the shared contract read by the UI, TransferBus and the
+ * transfer gate - one flow, no per-instance status.
  */
 enum class ConnectionStatus {
     DISCONNECTED,

@@ -15,15 +15,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.smaclo.connection.AutoConnectPolicy
+import com.example.smaclo.connection.ConnectionManager
 import com.example.smaclo.data.AppSettings
 import com.example.smaclo.data.ConnectionStatus
 import com.example.smaclo.data.WeatherCondition
 import com.example.smaclo.databinding.ActivityMainBinding
 import com.example.smaclo.log.AppLogger
 import com.example.smaclo.schedule.SyncScheduler
-import com.example.smaclo.service.NotificationTransferService
 import com.example.smaclo.service.SyncForegroundService
-import com.example.smaclo.service.TransferBus
 import com.example.smaclo.settings.SettingsActivity
 import com.example.smaclo.weather.WeatherApiKey
 import com.example.smaclo.weather.WeatherApiKeyDialog
@@ -47,23 +46,11 @@ import java.util.Locale
 @Suppress("TooManyFunctions") // UI controller: wiring + card renderers sit at the detekt threshold
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
-    private lateinit var bleManager: BleManager
     private lateinit var appSettings: AppSettings
     private lateinit var syncScheduler: SyncScheduler
     private lateinit var timeSyncManager: TimeSyncManager
     private lateinit var weatherManager: WeatherManager
     private var scanJob: Job? = null
-
-    /** Transport wrapper published to [TransferBus] at the two connect sites (T003). */
-    private val bleTransport =
-        object : NotificationTransferService.BleTransport {
-            override suspend fun writeData(payload: ByteArray) {
-                bleManager.writeData(payload)
-            }
-
-            override val isConnected: Boolean
-                get() = bleManager.connectionStatus.value == ConnectionStatus.CONNECTED
-        }
 
     private val requiredPermissions: Array<String>
         get() =
@@ -101,10 +88,9 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        bleManager = BleManager(this)
         appSettings = AppSettings(this)
         syncScheduler = SyncScheduler(this)
-        timeSyncManager = TimeSyncManager(BleManagerTransportAdapter(bleManager))
+        timeSyncManager = TimeSyncManager(BleManagerTransportAdapter(ConnectionManager.bleManager))
         weatherManager =
             WeatherManager(
                 dataSource =
@@ -115,7 +101,7 @@ class MainActivity : AppCompatActivity() {
                 transport =
                     object : WeatherManager.BleTransport {
                         override suspend fun writeData(payload: ByteArray) {
-                            bleManager.writeData(payload)
+                            ConnectionManager.bleManager.writeData(payload)
                         }
                     },
                 intervalHoursProvider = { appSettings.weatherUpdateIntervalHours },
@@ -133,8 +119,6 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         scanJob?.cancel()
-        TransferBus.clear(bleTransport)
-        bleManager.cleanup()
     }
 
     override fun onResume() {
@@ -228,11 +212,11 @@ class MainActivity : AppCompatActivity() {
      */
     @SuppressLint("MissingPermission")
     private fun startDeviceScan() {
-        if (!bleManager.isBleAvailable()) {
+        if (!ConnectionManager.bleManager.isBleAvailable()) {
             Toast.makeText(this, R.string.error_ble_unavailable, Toast.LENGTH_SHORT).show()
             return
         }
-        if (!bleManager.isBluetoothEnabled()) {
+        if (!ConnectionManager.bleManager.isBluetoothEnabled()) {
             Toast.makeText(this, R.string.bluetooth_disabled, Toast.LENGTH_SHORT).show()
             return
         }
@@ -283,7 +267,7 @@ class MainActivity : AppCompatActivity() {
         scanJob =
             lifecycleScope.launch {
                 try {
-                    bleManager.scanForDisplays(serviceFilter = serviceFilter).collect { result ->
+                    ConnectionManager.bleManager.scanForDisplays(serviceFilter = serviceFilter).collect { result ->
                         val address = result.device.address ?: return@collect
                         if (address in foundAddresses) return@collect
 
@@ -316,7 +300,7 @@ class MainActivity : AppCompatActivity() {
                         // display is already CONNECTED (field bug fix).
                         binding.btnScanDevices.isEnabled =
                             ScanButtonState.isEnabled(
-                                status = bleManager.connectionStatus.value,
+                                status = ConnectionManager.status.value,
                                 scanning = false,
                             )
                         if (dialog.isShowing) {
@@ -342,9 +326,8 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-                bleManager.connect(address)
+                ConnectionManager.connectNow()
                 AppLogger.i(TAG, "Connected to $address")
-                TransferBus.publish(bleTransport)
                 Toast.makeText(
                     this@MainActivity,
                     R.string.display_connected,
@@ -363,7 +346,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun observeConnectionStatus() {
         lifecycleScope.launch {
-            bleManager.connectionStatus.collectLatest { status ->
+            ConnectionManager.status.collectLatest { status ->
                 updateConnectionStatusUI(status)
             }
         }
@@ -535,22 +518,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Manual disconnect (003 FR-011): suspends auto-connect, releases both
-     * GATT links (this activity's and the foreground service's), and drops the
-     * published transport so nothing transfers silently in the background.
+     * Manual disconnect (003 FR-011): suspends auto-connect, tears down the
+     * single link owned by [ConnectionManager] (which also drops the
+     * published transport), and stops the foreground service.
      */
     private fun disconnectDisplay() {
-        if (!AutoConnectPolicy.disconnectActionAvailable(bleManager.connectionStatus.value)) {
+        if (!AutoConnectPolicy.disconnectActionAvailable(ConnectionManager.status.value)) {
             return
         }
         AppLogger.i(TAG, "Manual disconnect requested - suspending auto-connect")
-        appSettings.autoConnectSuspended = true
-        bleManager.disconnect()
-        TransferBus.clear(bleTransport)
-        SyncForegroundService.current?.let { service ->
-            service.releaseConnection()
-            service.stopSelf()
-        }
+        ConnectionManager.manualDisconnect()
+        SyncForegroundService.current?.stopSelf()
         Toast.makeText(this, R.string.display_disconnected_manual, Toast.LENGTH_SHORT).show()
     }
 
@@ -609,17 +587,10 @@ class MainActivity : AppCompatActivity() {
 
                 AppLogger.i(TAG, "Manual sync triggered")
 
-                // 003 FR-011: Sync now is an explicit reconnect; suspend lifts
-                if (appSettings.autoConnectSuspended) {
-                    appSettings.autoConnectSuspended = false
-                    AppLogger.i(TAG, "Auto-connect re-enabled (manual sync)")
-                }
-
                 // Service reconnects too (publishes transport, drains queue)
                 startForegroundService()
 
-                bleManager.connect(address)
-                TransferBus.publish(bleTransport)
+                ConnectionManager.connectNow()
 
                 val result = timeSyncManager.syncNow()
 

@@ -103,6 +103,39 @@ class AppSettings(context: Context) {
         }
 
     /**
+     * Burst size N for the automatic reconnect after an unexpected drop
+     * (008 FR-038/FR-039). `0` = Off (no burst; recovery rides the
+     * time-sync alarm triggers). Allowed: 0/3/5/10, default 5; the getter
+     * falls back to the default on any out-of-range stored value.
+     */
+    var reconnectAttempts: Int
+        get() =
+            prefs.getInt(KEY_RECONNECT_ATTEMPTS, DEFAULT_RECONNECT_ATTEMPTS)
+                .let { if (it in RECONNECT_ATTEMPT_CHOICES) it else DEFAULT_RECONNECT_ATTEMPTS }
+        set(value) {
+            require(value in RECONNECT_ATTEMPT_CHOICES) {
+                "Reconnect attempts must be one of $RECONNECT_ATTEMPT_CHOICES"
+            }
+            prefs.edit().putInt(KEY_RECONNECT_ATTEMPTS, value).apply()
+        }
+
+    /**
+     * Base retry delay D in ms for the reconnect burst (008 FR-039):
+     * delays are `D, 2D, 4D…` capped at 30 s. Allowed: 1000/2000/5000,
+     * default 1000; the getter falls back on out-of-range stored values.
+     */
+    var reconnectBaseDelayMs: Long
+        get() =
+            prefs.getLong(KEY_RECONNECT_BASE_DELAY_MS, DEFAULT_RECONNECT_BASE_DELAY_MS)
+                .let { if (it in RECONNECT_BASE_DELAY_CHOICES) it else DEFAULT_RECONNECT_BASE_DELAY_MS }
+        set(value) {
+            require(value in RECONNECT_BASE_DELAY_CHOICES) {
+                "Reconnect base delay must be one of $RECONNECT_BASE_DELAY_CHOICES"
+            }
+            prefs.edit().putLong(KEY_RECONNECT_BASE_DELAY_MS, value).apply()
+        }
+
+    /**
      * Check if a display has been paired.
      */
     fun isDisplayPaired(): Boolean {
@@ -126,11 +159,25 @@ class AppSettings(context: Context) {
         private const val KEY_AUTO_CONNECT_SUSPENDED = "auto_connect_suspended"
         private const val KEY_BLOCKED_PACKAGES = "blocked_packages"
         private const val KEY_BLOCKED_PACKAGES_FILTER_ENABLED = "blocked_packages_filter_enabled"
+        private const val KEY_RECONNECT_ATTEMPTS = "reconnect_attempts"
+        private const val KEY_RECONNECT_BASE_DELAY_MS = "reconnect_base_delay_ms"
 
         /** Default time correction interval: 10 minutes. */
         const val DEFAULT_TIME_SYNC_INTERVAL_MINUTES = 10
 
         /** Default weather update interval: 6 hours. */
         const val DEFAULT_WEATHER_UPDATE_INTERVAL_HOURS = 6
+
+        /** Allowed reconnect burst sizes (008 FR-039); index 0 = Off. */
+        val RECONNECT_ATTEMPT_CHOICES = intArrayOf(0, 3, 5, 10)
+
+        /** Default reconnect burst size. */
+        const val DEFAULT_RECONNECT_ATTEMPTS = 5
+
+        /** Allowed reconnect base delays in ms (008 FR-039). */
+        val RECONNECT_BASE_DELAY_CHOICES = longArrayOf(1_000L, 2_000L, 5_000L)
+
+        /** Default reconnect base delay: 1 s. */
+        const val DEFAULT_RECONNECT_BASE_DELAY_MS = 1_000L
     }
 }
