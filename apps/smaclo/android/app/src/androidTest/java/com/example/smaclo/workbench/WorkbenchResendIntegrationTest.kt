@@ -16,6 +16,7 @@ import com.example.smaclo.notification.MatchRule
 import com.example.smaclo.notification.NotificationHistoryEntry
 import com.example.smaclo.notification.NotificationHistoryStore
 import com.example.smaclo.notification.NotificationRuleStore
+import com.example.smaclo.notification.RuleCondition
 import com.example.smaclo.service.NotificationTransferService
 import com.example.smaclo.service.TransferBus
 import org.hamcrest.CoreMatchers.containsString
@@ -63,10 +64,16 @@ class WorkbenchResendIntegrationTest {
             )
         NotificationHistoryStore.capture(matchedEntry)
         NotificationRuleStore.create(
-            target = MatchRule.Target.CONTENT,
-            matcher = MatchRule.Matcher.SUBSTRING,
-            pattern = "SMACLO",
-            expectation = MatchRule.Expectation.MUST_MATCH,
+            conditions =
+                listOf(
+                    RuleCondition(
+                        target = MatchRule.Target.CONTENT,
+                        matcher = MatchRule.Matcher.SUBSTRING,
+                        pattern = "SMACLO",
+                        expectation = MatchRule.Expectation.MUST_MATCH,
+                    ),
+                ),
+            combinator = MatchRule.Combinator.ALL,
         )
     }
 

@@ -59,25 +59,23 @@ object NotificationRuleStore {
     }
 
     /**
-     * Create a rule from field values. The pattern is trimmed and must be non-empty
-     * and at most [MatchRule.MAX_PATTERN_LENGTH] chars; the format is trimmed with
-     * blank stored as null (validation in [MatchRule] init).
+     * Create a rule from its condition list (007 FR-034). Every condition's
+     * pattern is trimmed first and must then be non-empty and at most
+     * [MatchRule.MAX_PATTERN_LENGTH] chars; at least one condition is required
+     * and the format is trimmed with blank stored as null (validation in the
+     * [RuleCondition]/[MatchRule] init blocks).
      */
     fun create(
-        target: MatchRule.Target,
-        matcher: MatchRule.Matcher,
-        pattern: String,
-        expectation: MatchRule.Expectation,
+        conditions: List<RuleCondition>,
+        combinator: MatchRule.Combinator,
         icon: Int? = null,
         format: String? = null,
     ): MatchRule {
         val rule =
             MatchRule(
                 id = UUID.randomUUID(),
-                target = target,
-                matcher = matcher,
-                pattern = pattern.trim(),
-                expectation = expectation,
+                conditions = conditions.map { it.copy(pattern = it.pattern.trim()) },
+                combinator = combinator,
                 icon = icon,
                 format = MatchRule.normalizeFormat(format),
             )
@@ -121,10 +119,16 @@ object NotificationRuleStore {
     fun ruleFromContent(entry: NotificationHistoryEntry): MatchRule =
         MatchRule(
             id = UUID.randomUUID(),
-            target = MatchRule.Target.CONTENT,
-            matcher = MatchRule.Matcher.SUBSTRING,
-            pattern = entry.content.trim().take(MatchRule.MAX_PATTERN_LENGTH),
-            expectation = MatchRule.Expectation.MUST_MATCH,
+            conditions =
+                listOf(
+                    RuleCondition(
+                        target = MatchRule.Target.CONTENT,
+                        matcher = MatchRule.Matcher.SUBSTRING,
+                        pattern = entry.content.trim().take(MatchRule.MAX_PATTERN_LENGTH),
+                        expectation = MatchRule.Expectation.MUST_MATCH,
+                    ),
+                ),
+            combinator = MatchRule.Combinator.ALL,
         )
 
     /**
@@ -134,10 +138,16 @@ object NotificationRuleStore {
     fun ruleFromPackage(entry: NotificationHistoryEntry): MatchRule =
         MatchRule(
             id = UUID.randomUUID(),
-            target = MatchRule.Target.SOURCE_PACKAGE,
-            matcher = MatchRule.Matcher.SUBSTRING,
-            pattern = entry.sourcePackage,
-            expectation = MatchRule.Expectation.MUST_MATCH,
+            conditions =
+                listOf(
+                    RuleCondition(
+                        target = MatchRule.Target.SOURCE_PACKAGE,
+                        matcher = MatchRule.Matcher.SUBSTRING,
+                        pattern = entry.sourcePackage,
+                        expectation = MatchRule.Expectation.MUST_MATCH,
+                    ),
+                ),
+            combinator = MatchRule.Combinator.ALL,
         )
 
     /**

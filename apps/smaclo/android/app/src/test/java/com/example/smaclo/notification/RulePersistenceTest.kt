@@ -7,30 +7,41 @@ import org.junit.Test
 import java.util.UUID
 
 /**
- * Unit tests for FR-016 (rule persistence, Gson).
+ * Unit tests for rule persistence (003 FR-016, amended 007 FR-034).
  *
- * Contract (003 data-model.md): JSON object per rule with the fixed field set,
- * icon/format missing -> Kotlin defaults (null), corrupt or invalid content ->
- * null (the store maps that to "start empty + log", never crashes).
+ * Contract (007 data-model.md): the new wire shape carries
+ * `conditions` + `combinator`; legacy pre-007 JSON (single top-level
+ * target/matcher/pattern/expectation) decodes as a one-condition ALL rule;
+ * corrupt or invalid content -> null (the store starts empty, never
+ * crashes).
  */
 class RulePersistenceTest {
     private val persistence = RulePersistence()
 
-    private fun rule(
-        pattern: String = "hello",
+    private fun condition(
         target: MatchRule.Target = MatchRule.Target.CONTENT,
         matcher: MatchRule.Matcher = MatchRule.Matcher.REGEX,
+        pattern: String = "hello",
         expectation: MatchRule.Expectation = MatchRule.Expectation.MUST_MATCH,
+    ): RuleCondition =
+        RuleCondition(
+            target = target,
+            matcher = matcher,
+            pattern = pattern,
+            expectation = expectation,
+        )
+
+    private fun rule(
+        conditions: List<RuleCondition> = listOf(condition()),
+        combinator: MatchRule.Combinator = MatchRule.Combinator.ALL,
         icon: Int? = null,
         format: String? = null,
         id: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555"),
     ): MatchRule =
         MatchRule(
             id = id,
-            target = target,
-            matcher = matcher,
-            pattern = pattern,
-            expectation = expectation,
+            conditions = conditions,
+            combinator = combinator,
             icon = icon,
             format = format,
         )
@@ -39,10 +50,17 @@ class RulePersistenceTest {
     fun roundTripPreservesAllFields() {
         val original =
             rule(
-                pattern = "Order (\\d+)",
-                target = MatchRule.Target.SOURCE_PACKAGE,
-                matcher = MatchRule.Matcher.REGEX,
-                expectation = MatchRule.Expectation.MUST_NOT_MATCH,
+                conditions =
+                    listOf(
+                        condition(pattern = "Order (\\d+)"),
+                        condition(
+                            target = MatchRule.Target.TITLE,
+                            matcher = MatchRule.Matcher.SUBSTRING,
+                            pattern = "ship",
+                            expectation = MatchRule.Expectation.MUST_NOT_MATCH,
+                        ),
+                    ),
+                combinator = MatchRule.Combinator.ANY,
                 icon = 4,
                 format = "Shop {1}: {body}",
             )
@@ -62,13 +80,57 @@ class RulePersistenceTest {
     @Test
     fun jsonUsesTheDocumentedFieldNames() {
         val json = persistence.toJson(listOf(rule(icon = 3, format = "{title}")))
+
+        assertTrue(json.contains("\"conditions\":["))
         assertTrue(json.contains("\"target\":\"CONTENT\""))
         assertTrue(json.contains("\"matcher\":\"REGEX\""))
         assertTrue(json.contains("\"expectation\":\"MUST_MATCH\""))
+        assertTrue(json.contains("\"combinator\":\"ALL\""))
         assertTrue(json.contains("\"icon\":3"))
         assertTrue(json.contains("\"format\":\"{title}\""))
         assertTrue(json.contains("\"pattern\":\"hello\""))
         assertTrue(json.contains("\"id\":\"11111111-2222-3333-4444-555555555555\""))
+    }
+
+    @Test
+    fun legacySingleConditionJsonDecodesAsAllRule() {
+        val json =
+            oneRuleJson(
+                id = "\"11111111-2222-3333-4444-555555555555\"",
+                target = "\"CONTENT\"",
+                matcher = "\"SUBSTRING\"",
+                pattern = "\"hi\"",
+                expectation = "\"MUST_MATCH\"",
+            )
+        val decoded = persistence.fromJson(json)
+
+        assertEquals(1, decoded?.size)
+        val decodedRule = decoded?.single()
+        assertEquals(MatchRule.Combinator.ALL, decodedRule?.combinator)
+        assertEquals(1, decodedRule?.conditions?.size)
+        assertEquals(MatchRule.Target.CONTENT, decodedRule?.conditions?.single()?.target)
+        assertEquals(MatchRule.Matcher.SUBSTRING, decodedRule?.conditions?.single()?.matcher)
+        assertEquals("hi", decodedRule?.conditions?.single()?.pattern)
+        assertEquals(MatchRule.Expectation.MUST_MATCH, decodedRule?.conditions?.single()?.expectation)
+    }
+
+    @Test
+    fun legacyJsonKeepsIconAndFormat() {
+        val json =
+            oneRuleJson(
+                id = "\"11111111-2222-3333-4444-555555555555\"",
+                target = "\"SOURCE_PACKAGE\"",
+                matcher = "\"REGEX\"",
+                pattern = "\"com.shop\"",
+                expectation = "\"MUST_NOT_MATCH\"",
+                "icon:5",
+                "format:\"{title}\"",
+            )
+        val decoded = persistence.fromJson(json)
+
+        assertEquals(5, decoded?.single()?.icon)
+        assertEquals("{title}", decoded?.single()?.format)
+        assertEquals(MatchRule.Expectation.MUST_NOT_MATCH, decoded?.single()?.conditions?.single()?.expectation)
     }
 
     @Test
@@ -108,7 +170,7 @@ class RulePersistenceTest {
         val decoded = persistence.fromJson(json)
 
         assertEquals(1, decoded?.size)
-        assertEquals("hi", decoded?.single()?.pattern)
+        assertEquals("hi", decoded?.single()?.conditions?.single()?.pattern)
     }
 
     @Test
@@ -152,6 +214,14 @@ class RulePersistenceTest {
     }
 
     @Test
+    fun emptyConditionsListReturnsNull() {
+        val json =
+            "[{\"id\":\"11111111-2222-3333-4444-555555555555\"," +
+                "\"conditions\":[],\"combinator\":\"ALL\"}]"
+        assertNull(persistence.fromJson(json))
+    }
+
+    @Test
     fun invalidIconValueReturnsNull() {
         val iconOne =
             oneRuleJson(
@@ -165,7 +235,7 @@ class RulePersistenceTest {
         assertNull(persistence.fromJson(iconOne))
     }
 
-    /** Build `[{...}]` from pre-quoted `key:value` fragments. */
+    /** Build legacy `[{...}]` from pre-quoted `key:value` fragments. */
     private fun oneRuleJson(
         id: String,
         target: String,

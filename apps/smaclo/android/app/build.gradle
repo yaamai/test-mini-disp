@@ -8,6 +8,8 @@ plugins {
 android {
     namespace = "com.example.smaclo"
     compileSdk = 35
+    // Container SDK ships build-tools 35.0.0 only (AGP default 34.0.0 absent)
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "com.example.smaclo"

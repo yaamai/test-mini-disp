@@ -34,10 +34,16 @@ class NotificationTransferGateTest {
     ): MatchRule =
         MatchRule(
             id = UUID.randomUUID(),
-            target = target,
-            matcher = matcher,
-            pattern = pattern,
-            expectation = expectation,
+            conditions =
+                listOf(
+                    RuleCondition(
+                        target = target,
+                        matcher = matcher,
+                        pattern = pattern,
+                        expectation = expectation,
+                    ),
+                ),
+            combinator = MatchRule.Combinator.ALL,
         )
 
     @Test

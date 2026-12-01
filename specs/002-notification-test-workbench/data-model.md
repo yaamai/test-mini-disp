@@ -28,6 +28,15 @@ One captured notification of the current session.
 
 ## Entity: MatchRule
 
+> **Amended by 007 FR-034 (2026-10-30)**: a rule is now
+> `id + conditions: List<RuleCondition> + combinator: ALL|ANY + icon + format`.
+> `RuleCondition` keeps the former per-rule field set
+> (`target` ∈ SOURCE_PACKAGE|CONTENT|TITLE|BODY, `matcher`, `pattern`,
+> `expectation`); evaluation reduces conditions via the combinator and an
+> invalid-regex condition makes the whole rule INVALID. Legacy stored JSON
+> decodes as a single-condition ALL rule. See
+> `specs/007-rule-groups-debug-filter/data-model.md`.
+
 A user-defined expectation (FR-003). No separate name - a rule is identified in the list by
 `target` + `pattern` (spec assumption).
 

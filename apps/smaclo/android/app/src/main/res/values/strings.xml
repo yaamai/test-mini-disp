@@ -93,6 +93,53 @@
     <string name="workbench_rule_icon_label">Send icon</string>
     <string name="workbench_rule_format_label">Message format (optional) · tokens: {title} {body} {package} {1}-{9}</string>
 
+    <!-- Rule condition groups (007 FR-034) -->
+    <string name="workbench_rule_conditions_label">Conditions</string>
+    <string name="workbench_rule_combinator_all">All (AND)</string>
+    <string name="workbench_rule_combinator_any">Any (OR)</string>
+    <string name="workbench_rule_add_condition">Add condition</string>
+    <string name="workbench_rule_remove_condition">Remove</string>
+    <string name="workbench_rule_condition_label">Condition %1$d</string>
+    <string name="workbench_rule_target_title">Title</string>
+    <string name="workbench_rule_target_body">Body</string>
+    <!-- Index order: CONTENT, TITLE, BODY, SOURCE_PACKAGE (007 condition spinner) -->
+    <string-array name="workbench_rule_target_choices">
+        <item>Notification content</item>
+        <item>Title</item>
+        <item>Body</item>
+        <item>Source package</item>
+    </string-array>
+
+    <!-- Match-debug screen + row menu (007 FR-035) -->
+    <string name="workbench_explain_match">Explain match</string>
+    <string name="rule_debug_title">Match debug</string>
+    <string name="rule_debug_gate_label">Transfer gate</string>
+    <string name="rule_debug_gate_yes">TRANSFER YES</string>
+    <string name="rule_debug_gate_no">TRANSFER NO</string>
+    <string name="rule_debug_no_rules">No rules defined - nothing transfers</string>
+    <string name="rule_debug_no_entry">Notification entry not found</string>
+    <string name="rule_debug_value">value: %1$s</string>
+    <string name="rule_debug_verdict_match">Rule matches</string>
+    <string name="rule_debug_verdict_no_match">Rule does not match</string>
+    <string name="rule_debug_verdict_invalid">Invalid regular expression - rule skipped</string>
+    <string name="rule_debug_rule_header">Rule %1$d · %2$s</string>
+    <string name="rule_debug_contains">contains</string>
+    <string name="rule_debug_not_contains">does not contain</string>
+    <string name="rule_debug_regex">matches</string>
+    <string name="rule_debug_not_regex">does not match</string>
+    <string name="rule_debug_cond_desc">%1$s %2$s "%3$s"</string>
+
+    <!-- Package filter (007 FR-036) -->
+    <string name="workbench_block_package">Block this package</string>
+    <string name="workbench_package_blocked">Blocked %1$s (filter on)</string>
+    <string name="settings_blocked_packages_label">Blocked packages</string>
+    <string name="settings_filter_blocked_switch">Filter blocked packages</string>
+    <string name="settings_filter_blocked_summary">While on, blocked apps never appear in Notifications</string>
+    <string name="settings_blocked_packages_button">Edit blocked list (%1$d)</string>
+    <string name="settings_blocked_packages_hint">Package names, comma-separated</string>
+    <string name="settings_blocked_packages_title">Blocked packages</string>
+    <string name="settings_blocked_packages_saved">Saved %1$d package(s)</string>
+
     <!-- Bottom navigation (003 FR-018) -->
     <string name="nav_home">Home</string>
     <string name="nav_notifications">Notifications</string>

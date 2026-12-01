@@ -37,10 +37,16 @@ class NotificationIconResolverTest {
     ): MatchRule =
         MatchRule(
             id = UUID.randomUUID(),
-            target = MatchRule.Target.CONTENT,
-            matcher = MatchRule.Matcher.SUBSTRING,
-            pattern = pattern,
-            expectation = expectation,
+            conditions =
+                listOf(
+                    RuleCondition(
+                        target = MatchRule.Target.CONTENT,
+                        matcher = MatchRule.Matcher.SUBSTRING,
+                        pattern = pattern,
+                        expectation = expectation,
+                    ),
+                ),
+            combinator = MatchRule.Combinator.ALL,
             icon = icon,
         )
 

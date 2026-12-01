@@ -8,9 +8,9 @@ import java.util.regex.PatternSyntaxException
  *
  * Semantics (003 data-model.md):
  * - Tokens: `{title}` / `{body}` / `{package}` from the entry; `{1}`..`{9}` are
- *   capture groups of the rule's REGEX pattern matched against the rule target
- *   (empty string when the matcher is not REGEX, the regex is invalid, no match
- *   happened, or the group does not exist).
+ *   capture groups of the rule's first REGEX condition matched against that
+ *   condition's target (empty string when the rule has no REGEX condition, the
+ *   regex is invalid, no match happened, or the group does not exist).
  * - `{{` / `}}` render literal braces; any other unknown `{...}` is kept literally.
  * - The rendered output is capped at [MAX_RENDERED_LENGTH] chars.
  * - [resolveMessage] picks the first SATISFIED rule (contracts C1) that declares
@@ -37,8 +37,11 @@ object NotificationRuleFormatter {
         entry: NotificationHistoryEntry,
         rule: MatchRule,
     ): String {
-        val targetValue = valueFor(entry, rule.target)
-        val groups = captureGroups(rule, targetValue)
+        // {1}..{9} groups come from the rule's first REGEX condition (007
+        // data-model); a rule without a REGEX condition renders groups empty.
+        val groupSource = rule.conditions.firstOrNull { it.matcher == MatchRule.Matcher.REGEX }
+        val targetValue = groupSource?.let { valueFor(entry, it.target) }
+        val groups = if (groupSource != null && targetValue != null) captureGroups(groupSource, targetValue) else null
         val out = StringBuilder()
         var i = 0
         while (i < format.length) {
@@ -107,16 +110,16 @@ object NotificationRuleFormatter {
             else -> "{$token}"
         }
 
-    /** Capture groups of the rule's pattern on the target value; null when unavailable. */
+    /** Capture groups of the condition's pattern on its target value; null when unavailable. */
     private fun captureGroups(
-        rule: MatchRule,
+        condition: RuleCondition,
         targetValue: String,
     ): List<String>? {
-        if (rule.matcher != MatchRule.Matcher.REGEX) {
+        if (condition.matcher != MatchRule.Matcher.REGEX) {
             return null
         }
         return try {
-            val matcher = Pattern.compile(rule.pattern).matcher(targetValue)
+            val matcher = Pattern.compile(condition.pattern).matcher(targetValue)
             if (!matcher.find()) {
                 null
             } else {
@@ -134,5 +137,7 @@ object NotificationRuleFormatter {
         when (target) {
             MatchRule.Target.CONTENT -> entry.content
             MatchRule.Target.SOURCE_PACKAGE -> entry.sourcePackage
+            MatchRule.Target.TITLE -> entry.title
+            MatchRule.Target.BODY -> entry.body
         }
 }

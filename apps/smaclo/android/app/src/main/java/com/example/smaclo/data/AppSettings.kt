@@ -82,6 +82,27 @@ class AppSettings(context: Context) {
         }
 
     /**
+     * Packages excluded at capture time while [blockedPackagesFilterEnabled]
+     * (007 FR-036): exact package names, persisted; empty by default.
+     */
+    var blockedPackages: Set<String>
+        get() = prefs.getStringSet(KEY_BLOCKED_PACKAGES, emptySet())?.toSet() ?: emptySet()
+        set(value) {
+            prefs.edit().putStringSet(KEY_BLOCKED_PACKAGES, value.toSet()).apply()
+        }
+
+    /**
+     * Temporary master switch for the package filter (007 FR-036), default ON.
+     * OFF keeps [blockedPackages] stored and lets everything through again -
+     * the "hide it for now" escape hatch.
+     */
+    var blockedPackagesFilterEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BLOCKED_PACKAGES_FILTER_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_BLOCKED_PACKAGES_FILTER_ENABLED, value).apply()
+        }
+
+    /**
      * Check if a display has been paired.
      */
     fun isDisplayPaired(): Boolean {
@@ -103,6 +124,8 @@ class AppSettings(context: Context) {
         private const val KEY_WEATHER_UPDATE_INTERVAL = "weather_update_interval_hours"
         private const val KEY_OPENWEATHERMAP_API_KEY = "openweathermap_api_key"
         private const val KEY_AUTO_CONNECT_SUSPENDED = "auto_connect_suspended"
+        private const val KEY_BLOCKED_PACKAGES = "blocked_packages"
+        private const val KEY_BLOCKED_PACKAGES_FILTER_ENABLED = "blocked_packages_filter_enabled"
 
         /** Default time correction interval: 10 minutes. */
         const val DEFAULT_TIME_SYNC_INTERVAL_MINUTES = 10

@@ -65,7 +65,7 @@
         android:textAppearance="?attr/textAppearanceLabelSmall"
         android:textColor="?android:attr/textColorSecondary"
         android:visibility="gone"
-        tools:text="SMACLO: SATISFIED"
+        tools:text="✓ SMACLO"
         tools:visibility="visible" />
 
     <TextView

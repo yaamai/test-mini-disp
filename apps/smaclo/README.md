@@ -131,30 +131,63 @@ The **Notifications** bottom tab opens `workbench/WorkbenchActivity`:
   captured by the listener, shown with separate title / body / source package /
   capture time lines; capture and evaluation work with no BLE connection
   (contracts C2/C5).
-- **Rules** — target × matcher × pattern × expectation, managed via the
-  full-screen `workbench/RuleEditActivity` (inline validation incl. invalid-regex
-  rejection); every row shows per-rule badges and a `matched` flag derived on
-  each change. Each row has an **Add rule** button (long-press works too) with
-  the two FR-004 prefill actions (from-content / from-package). Rules may also
+- **Rules** — each rule is a non-empty **condition list** combined with
+  **ALL (AND) / ANY (OR)** (007 FR-034). A condition is the pre-007 rule
+  field set: target (`SOURCE_PACKAGE`, `CONTENT` = `title + " " + body`,
+  `TITLE`, `BODY`) × matcher (case-sensitive substring / regex) × expectation
+  (**must match / must not match** — the per-condition NOT), so
+  `package = com.a AND content not contains "foo" AND not contains "bar"` is a
+  single rule. Managed via the full-screen `workbench/RuleEditActivity`
+  (dynamic condition rows with add/remove, ALL/ANY switch, inline live
+  validation incl. invalid-regex rejection); every history row shows one
+  compact badge per rule — `✓` satisfied / `✗` not satisfied / `!` invalid —
+  plus the rule's short label (first pattern, `+N` when it has more
+  conditions) and the `matched` flag derived on each change. Each row has an
+  **Add rule** button (long-press works too) with the two FR-004 prefill
+  actions (from-content / from-package). Rules may also
   pin a **send icon** (Auto or a transmissible protocol icon, 0 or 2-8, FR-010) and
   an optional **message format** template (003 FR-017: `{title}` `{body}`
-  `{package}` `{1}`..`{9}` regex groups, `{{`/`}}` escapes, 120-char render cap).
+  `{package}` `{1}`..`{9}` resolved from the first regex condition's capture
+  groups, `{{`/`}}` escapes, 120-char render cap).
   For live transfers the first satisfied rule that declares an icon/format wins
   (mirroring order); the format never influences matching.
+- **Explain match (007 FR-035)** — long-pressing a **history row** opens a
+  popup with From content / From package (prefill the editor) plus **Explain
+  match** and **Block this package**. *Explain match* opens the full-screen
+  `workbench/RuleDebugActivity` for that entry: the captured entry (time,
+  package, title, body), the **Transfer gate** line (`TRANSFER YES` /
+  `TRANSFER NO`, colored by the live gate), and
+  for **every rule** its verdict (`✓ Rule matches` / `✗ Rule does not match`
+  / `! Invalid regular expression - rule skipped`) plus each condition's
+  `✓`/`✗`/`!` one-line description (e.g. `Title does not contain "Ad"`) with
+  the compared value shown as `value: …` (truncated). With zero rules it
+  shows `No rules defined - nothing transfers`.
+- **Package filter (007 FR-036)** — **Block this package** in the same popup
+  immediately adds the source package to the persisted blocklist and enables
+  the (temporary) filter switch. While enabled the notification listener drops
+  those packages **before capture**: they never reach history, badges or the
+  transfer gate. The blocklist is edited in Settings (below) and the switch
+  can be turned off any time without losing the list.
 - **Live transfer gate (003 FR-015)** — a posted notification reaches the display
   (or the queue) only while at least one rule evaluates `SATISFIED`; with zero
   rules nothing is transferred, each skip is logged, and history capture still
-  records every non-excluded notification. The manual resend below is exempt.
+  records every non-filtered notification. A rule whose regex condition fails to
+  compile evaluates `INVALID` and is never transferred (007 FR-034). The
+  manual resend below is exempt.
 - **Resend** — matched rows get a manual resend button that transmits through
   `NotificationTransferService.transferNow`, a **no-queue** variant (the live
   path's queue-on-failure behavior is unchanged), reporting success/failure on
   the row and in the diagnostics log; the current rules' icon/format apply, the
   gate does not.
-- **Persistence (003 FR-016)** — rules are written as Gson JSON into
-  SharedPreferences on every create/update/delete and loaded once in
+- **Persistence (003 FR-016, amended 007 FR-034)** — rules are written as Gson
+  JSON into SharedPreferences on every create/update/delete and loaded once in
   `SmacloApplication.onCreate` (`notification/RulePersistence` +
   `NotificationRuleStore.attach`), surviving restarts; corrupt data logs and
-  starts with no rules. History itself stays session-scoped (cap 100).
+  starts with no rules. The wire shape is per rule
+  `{"id","conditions":[{target,matcher,pattern,expectation}],"combinator","icon","format"}`
+  and **pre-007 single-condition JSON decodes as a one-condition ALL rule**
+  (legacy migration), with `conditions` winning when both shapes are present.
+  History itself stays session-scoped (cap 100).
 
 `service/TransferBus.kt` is the process-wide holder of the live BLE transport,
 published by `MainActivity` / `SyncForegroundService` after connect. It also owns
@@ -230,6 +263,13 @@ to the clipboard and shows a confirmation toast.
 - **API key homepage link** (005 FR-031): the API-key dialog shows
   `Get an API key: https://openweathermap.org`; the link opens the
   OpenWeatherMap homepage in the browser.
+- **Package filter (007 FR-036)**: below the two spinners the Settings screen
+  has a **Filter blocked packages** switch (default on) and an
+  **Edit blocked list (N)** dialog that stores a comma/line-separated
+  package-name list in `AppSettings.blockedPackages` (normalized to
+  lowercase). The switch is the temporary toggle: switching it off resumes
+  capture for blocked packages while the list itself stays persisted; the
+  list can also be edited from the workbench's **Block this package**.
 
 ## Architecture
 
@@ -245,11 +285,12 @@ MainActivity
 ├── SyncIntervalOptions        interval presets, bounds, clamps (005 FR-030, 006)
 ├── SyncForegroundService      keep BLE link alive (+ publishes TransferBus)
 ├── LastSyncTracker            per-kind last sync records for the Home block (004 FR-025)
-├── SmacloNotificationListenerService  capture → history → rule gate → transfer/queue
+├── SmacloNotificationListenerService  package filter → capture → history → rule gate → transfer/queue (007 FR-036)
 ├── TransferBus                process-wide live transport + shared queue
 ├── WorkbenchActivity          Notifications screen (002; title 005 FR-026)
-├── RuleEditActivity           rule create/edit screen (002 C4, + format 003 FR-017)
-└── SettingsActivity           sync interval settings screen (005 FR-030)
+├── RuleEditActivity           rule create/edit screen (002 C4, composite conditions 007 FR-034)
+├── RuleDebugActivity          per-entry match debugger (007 FR-035)
+└── SettingsActivity           sync interval settings + package filter (005 FR-030, 007 FR-036)
 ```
 
 Key packages:
@@ -260,8 +301,8 @@ Key packages:
 - `data` — Smartphone, Display, NotificationSummary, WeatherData models
 - `schedule` — SyncScheduler, SyncAlarmReceiver
 - `service` — foreground service, notification listener/transfer, TransferBus
-- `notification` — history store, match rules (persisted), pure evaluator, transfer gate, message formatter
-- `workbench` — test screen, rule editor, resend actions
+- `notification` — history store, composite match rules (persisted, 007), pure evaluator, transfer gate, package filter, message formatter
+- `workbench` — test screen, rule editor, match debugger, resend actions
 
 ## Build & Test
 
@@ -270,6 +311,14 @@ Environment (CI / container):
 ```bash
 export ANDROID_USER_HOME=/tmp/android-user
 export ANDROID_SDK_ROOT=/tmp/android-sdk
+```
+
+Container note: the image ships only `build-tools;35.0.0` (hence
+`buildToolsVersion = "35.0.0"` in `android/app/build.gradle`) and the workspace
+`build/` directories are root-owned, so build outputs are redirected with
+
+```bash
+./gradlew -I /tmp/smaclo-init/redirect-build.gradle <tasks>   # outputs → /tmp/smaclo-build
 ```
 
 ```bash
@@ -295,11 +344,15 @@ cd apps/smaclo
   https://openweathermap.org). Supply a real key for live weather fetches.
 - `AppSettings` (SharedPreferences) holds the paired display address,
   `time_sync_interval_minutes` (default 10), `weather_update_interval_hours`
-  (default 6), the runtime OpenWeatherMap key, and the
-  `auto_connect_suspended` disconnect flag (003 FR-011). Both intervals are
+  (default 6), the runtime OpenWeatherMap key, the
+  `auto_connect_suspended` disconnect flag (003 FR-011), and — since 007 —
+  `blocked_packages` (lowercase set) with `blocked_packages_filter_enabled`
+  (default true). Both intervals are
   editable from the in-app Settings screen (005 FR-030), including custom
-  values within 1–1440 minutes / 1–168 hours (006). Match rules live in a
-  separate `smaclo_rules` prefs file as Gson JSON (003 FR-016).
+  values within 1–1440 minutes / 1–168 hours (006); the package-filter pair
+  is editable there too (007 FR-036). Match rules live in a
+  separate `smaclo_rules` prefs file as Gson JSON (003 FR-016, wire shape
+  amended by 007 FR-034).
 
 ## Protocol Notes & Known Gaps
 

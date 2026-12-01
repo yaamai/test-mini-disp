@@ -44,6 +44,48 @@ class SettingsActivity : AppCompatActivity() {
 
         setupTimeSyncSpinner()
         setupWeatherIntervalSpinner()
+        setupPackageFilter()
+    }
+
+    /** Package filter section (007 FR-036): temporary switch + list editor. */
+    private fun setupPackageFilter() {
+        binding.switchFilterBlocked.isChecked = appSettings.blockedPackagesFilterEnabled
+        binding.switchFilterBlocked.setOnCheckedChangeListener { _, checked ->
+            appSettings.blockedPackagesFilterEnabled = checked
+            AppLogger.i(TAG, "Package filter ${if (checked) "enabled" else "disabled"}")
+        }
+        renderBlockedButton()
+        binding.btnEditBlockedPackages.setOnClickListener { showBlockedPackagesDialog() }
+    }
+
+    private fun renderBlockedButton() {
+        binding.btnEditBlockedPackages.text =
+            getString(R.string.settings_blocked_packages_button, appSettings.blockedPackages.size)
+    }
+
+    /** Edit the persisted blocklist: comma/line separated package names (007 FR-036). */
+    private fun showBlockedPackagesDialog() {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_blocked_packages, null)
+        val input = dialogView.findViewById<TextInputEditText>(R.id.et_blocked_packages)
+        input.setText(appSettings.blockedPackages.sorted().joinToString(", "))
+        input.setSelection(input.text?.length ?: 0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.settings_blocked_packages_title)
+            .setView(dialogView)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val parsed =
+                    input.text?.toString().orEmpty()
+                        .split(',', '\n', '\r', '\t', ' ')
+                        .map { it.trim().lowercase() }
+                        .filter { it.isNotEmpty() }
+                        .toSet()
+                appSettings.blockedPackages = parsed
+                renderBlockedButton()
+                AppLogger.i(TAG, "Blocked packages saved: ${parsed.size}")
+                showToast(getString(R.string.settings_blocked_packages_saved, parsed.size))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun setupTimeSyncSpinner() {

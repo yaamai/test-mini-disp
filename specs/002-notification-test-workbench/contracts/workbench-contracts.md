@@ -10,6 +10,15 @@ defined in `specs/001-ble-display-sync/contracts/ble-contracts.md`.
 
 ## C1. Match Semantics (truth table)
 
+> **Amended by 007 (FR-034/FR-035, 2026-10-30)**: a rule is a non-empty list of
+> conditions (each with its own target/matcher/pattern/expectation) joined by one
+> combinator `ALL` (AND) / `ANY` (OR). Targets gained `TITLE` and `BODY`.
+> `evaluateCondition` = the per-condition truth table below; the rule result reduces
+> those results via the combinator; **any INVALID condition makes the whole rule
+> INVALID**. Entry `matched`, the transfer gate, icon and format resolution still
+> consume rule-level `SATISFIED` only. `{1}`..`{9}` format groups come from the
+> rule's first REGEX condition.
+
 Input value = target field of the history entry:
 
 - `CONTENT` -> `title + " " + body` of the entry (the same content the transfer uses)
@@ -83,6 +92,13 @@ Additional rules:
 
 > **Amended by 003 (FR-017, 2026-10-17)**: added the optional `format` template field
 > and its validation row.
+>
+> **Amended by 007 (FR-034, 2026-10-30)**: the editor manages a list of condition rows
+> (add/remove, at least one row, combinator toggle ALL/ANY) with the same per-pattern
+> validation applied to every row; icon and format stay rule-level. "Edit existing rule"
+> now passes the rule id (store lookup); the two prefill actions still deliver a
+> single-condition rule. Rule identity display = first condition target+pattern (`+N`
+> when more follow).
 
 Fields: target (CONTENT | SOURCE_PACKAGE), matcher (REGEX | SUBSTRING), pattern, expectation
 (MUST_MATCH | MUST_NOT_MATCH), send icon (Auto | transmissible protocol icon 0 or 2-8),

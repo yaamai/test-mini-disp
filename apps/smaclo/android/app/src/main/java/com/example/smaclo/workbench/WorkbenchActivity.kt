@@ -1,5 +1,6 @@
 package com.example.smaclo.workbench
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -8,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupMenu
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
@@ -20,6 +22,7 @@ import com.example.smaclo.LogActivity
 import com.example.smaclo.MainActivity
 import com.example.smaclo.R
 import com.example.smaclo.ble.NotificationIconMapper
+import com.example.smaclo.data.AppSettings
 import com.example.smaclo.data.NotificationSummary
 import com.example.smaclo.databinding.ActivityWorkbenchBinding
 import com.example.smaclo.log.AppLogger
@@ -50,7 +53,7 @@ private data class WorkbenchRow(
     val resendState: ResendState?,
 )
 
-/** Per-row transient resend state (data-model.md state machine; absent = IDLE). */
+/** Per-rule transient resend state (data-model.md state machine; absent = IDLE). */
 private sealed interface ResendState {
     data object Sending : ResendState
 
@@ -58,6 +61,20 @@ private sealed interface ResendState {
 
     data class Failed(val reason: String, val isNotConnected: Boolean) : ResendState
 }
+
+/** Condition-target label for the rules list and debug screen (007 FR-034). */
+private fun targetLabel(
+    context: Context,
+    target: MatchRule.Target,
+): String =
+    context.getString(
+        when (target) {
+            MatchRule.Target.CONTENT -> R.string.workbench_rule_target_content
+            MatchRule.Target.SOURCE_PACKAGE -> R.string.workbench_rule_target_package
+            MatchRule.Target.TITLE -> R.string.workbench_rule_target_title
+            MatchRule.Target.BODY -> R.string.workbench_rule_target_body
+        },
+    )
 
 /**
  * Notification test workbench (002).
@@ -177,7 +194,7 @@ class WorkbenchActivity : AppCompatActivity() {
 
     private fun buildRow(entry: NotificationHistoryEntry): WorkbenchRow {
         val evaluations = latestRules.map { it to NotificationRuleEvaluator.evaluate(entry, it) }
-        val badges = evaluations.map { (rule, result) -> "${rule.pattern}: ${result.name}" }
+        val badges = evaluations.map { (rule, result) -> "${badgeMark(result)} ${rule.shortLabel()}" }
         val matched = evaluations.any { (_, result) -> result == RuleEvaluation.SATISFIED }
         return WorkbenchRow(
             entry = entry,
@@ -186,6 +203,14 @@ class WorkbenchActivity : AppCompatActivity() {
             resendState = latestResendStates[entry.id],
         )
     }
+
+    /** Compact row badge mark (007 FR-035): ✓ / ✗ / ! instead of raw enum names. */
+    private fun badgeMark(result: RuleEvaluation): String =
+        when (result) {
+            RuleEvaluation.SATISFIED -> "✓"
+            RuleEvaluation.NOT_SATISFIED -> "✗"
+            RuleEvaluation.INVALID -> "!"
+        }
 
     /**
      * Resend a matched entry through the no-queue transfer variant (contracts C3):
@@ -286,7 +311,7 @@ class WorkbenchActivity : AppCompatActivity() {
         startActivity(RuleEditActivity.newIntent(this, prefill))
     }
 
-    /** FR-004 row menu: prefill a new rule from this entry's content or package. */
+    /** FR-004 row menu: prefill a new rule, explain this entry's match, block its package. */
     private fun showRowMenu(
         entry: NotificationHistoryEntry,
         anchor: View,
@@ -294,15 +319,35 @@ class WorkbenchActivity : AppCompatActivity() {
         val popup = PopupMenu(this, anchor)
         popup.menu.add(GROUP_PREFILL, MENU_FROM_CONTENT, 0, getString(R.string.workbench_prefill_content))
         popup.menu.add(GROUP_PREFILL, MENU_FROM_PACKAGE, 1, getString(R.string.workbench_prefill_package))
+        popup.menu.add(GROUP_PREFILL, MENU_EXPLAIN, 2, getString(R.string.workbench_explain_match))
+        popup.menu.add(GROUP_PREFILL, MENU_BLOCK_PACKAGE, 3, getString(R.string.workbench_block_package))
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 MENU_FROM_CONTENT -> openRuleEditor(NotificationRuleStore.ruleFromContent(entry))
                 MENU_FROM_PACKAGE -> openRuleEditor(NotificationRuleStore.ruleFromPackage(entry))
+                MENU_EXPLAIN -> startActivity(RuleDebugActivity.intent(this, entry))
+                MENU_BLOCK_PACKAGE -> blockPackage(entry.sourcePackage)
                 else -> return@setOnMenuItemClickListener false
             }
             true
         }
         popup.show()
+    }
+
+    /**
+     * 007 FR-036 quick action: add the package to the blocklist and make sure
+     * the filter is active (toast confirms; the stored list persists).
+     */
+    private fun blockPackage(sourcePackage: String) {
+        val settings = AppSettings(this)
+        settings.blockedPackages = settings.blockedPackages + sourcePackage
+        settings.blockedPackagesFilterEnabled = true
+        AppLogger.i(TAG, "Package blocked: $sourcePackage")
+        Toast.makeText(
+            this,
+            getString(R.string.workbench_package_blocked, sourcePackage),
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     /** List adapter over history rows, newest first (contracts C2/C3). */
@@ -430,17 +475,17 @@ class WorkbenchActivity : AppCompatActivity() {
 
             fun bind(rule: MatchRule) {
                 val context = itemView.context
-                val targetLabel =
-                    context.getString(
-                        when (rule.target) {
-                            MatchRule.Target.CONTENT -> R.string.workbench_rule_target_content
-                            MatchRule.Target.SOURCE_PACKAGE -> R.string.workbench_rule_target_package
-                        },
-                    )
-                tvSummary.text = "$targetLabel: ${rule.pattern}"
+                val separator = if (rule.combinator == MatchRule.Combinator.ALL) " AND " else " OR "
+                val summary =
+                    rule.conditions.joinToString(separator) { cond ->
+                        "${targetLabel(context, cond.target)}: ${cond.pattern}"
+                    }
+                tvSummary.text = summary
                 val invalidRule =
-                    rule.matcher == MatchRule.Matcher.REGEX &&
-                        !NotificationRuleEvaluator.isValidPattern(rule.pattern)
+                    rule.conditions.any {
+                        it.matcher == MatchRule.Matcher.REGEX &&
+                            !NotificationRuleEvaluator.isValidPattern(it.pattern)
+                    }
                 tvInvalid.visibility = if (invalidRule) View.VISIBLE else View.GONE
                 btnEdit.setOnClickListener { onEdit(rule) }
                 btnDelete.setOnClickListener { onDelete(rule) }
@@ -453,5 +498,7 @@ class WorkbenchActivity : AppCompatActivity() {
         private const val GROUP_PREFILL = 1
         private const val MENU_FROM_CONTENT = 101
         private const val MENU_FROM_PACKAGE = 102
+        private const val MENU_EXPLAIN = 103
+        private const val MENU_BLOCK_PACKAGE = 104
     }
 }

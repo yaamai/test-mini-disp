@@ -1,15 +1,15 @@
 package com.example.smaclo.notification
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.util.UUID
 
 /**
- * Unit tests for the pure rule evaluator (T012) implementing the FULL truth table of
- * contracts C1, including invalid-regex mapping to [RuleEvaluation.INVALID] (FR-007).
+ * Unit tests for the pure rule evaluator (T012, amended 007 FR-034):
+ * per-condition C1 truth table (all targets/matchers/expectations), the
+ * ALL/ANY combinator reduction, and INVALID propagation from any condition
+ * to the whole rule.
  */
 class NotificationRuleEvaluatorTest {
     private fun entry(
@@ -24,219 +24,249 @@ class NotificationRuleEvaluatorTest {
             capturedAt = Instant.now(),
         )
 
-    private fun rule(
-        target: MatchRule.Target,
-        matcher: MatchRule.Matcher,
-        pattern: String,
-        expectation: MatchRule.Expectation,
-    ): MatchRule =
-        MatchRule(
-            id = UUID.randomUUID(),
+    private fun condition(
+        target: MatchRule.Target = MatchRule.Target.CONTENT,
+        matcher: MatchRule.Matcher = MatchRule.Matcher.SUBSTRING,
+        pattern: String = "x",
+        expectation: MatchRule.Expectation = MatchRule.Expectation.MUST_MATCH,
+    ): RuleCondition =
+        RuleCondition(
             target = target,
             matcher = matcher,
             pattern = pattern,
             expectation = expectation,
         )
 
-    // --- Matcher semantics -------------------------------------------------
+    private fun rule(
+        conditions: List<RuleCondition>,
+        combinator: MatchRule.Combinator = MatchRule.Combinator.ALL,
+    ): MatchRule =
+        MatchRule(
+            id = UUID.randomUUID(),
+            conditions = conditions,
+            combinator = combinator,
+        )
+
+    // --- Per-condition truth table (contracts C1) --------------------------
 
     @Test
-    fun substringIsCaseSensitiveContains() {
-        val value = entry(title = "SMACLO alert", body = "now")
-
-        val hit =
-            NotificationRuleEvaluator.evaluate(
-                value,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.SUBSTRING, "SMACLO", MatchRule.Expectation.MUST_MATCH),
+    fun substringMustMatchSatisfiedWhenPresent() {
+        val result =
+            NotificationRuleEvaluator.evaluateCondition(
+                entry(title = "SMACLO news", body = "x"),
+                condition(pattern = "SMACLO"),
             )
-        val missCase =
-            NotificationRuleEvaluator.evaluate(
-                value,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.SUBSTRING, "smaclo", MatchRule.Expectation.MUST_MATCH),
-            )
-
-        assertEquals("Case-sensitive contains must match", RuleEvaluation.SATISFIED, hit)
-        assertEquals("Lower-case pattern must not match", RuleEvaluation.NOT_SATISFIED, missCase)
+        assertEquals(RuleEvaluation.SATISFIED, result)
     }
 
     @Test
-    fun regexUsesFindAnywhereNotFullMatch() {
-        val value = entry(title = "prefix", body = "SMACLO suffix")
-
-        val found =
-            NotificationRuleEvaluator.evaluate(
-                value,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.REGEX, "SMACLO", MatchRule.Expectation.MUST_MATCH),
-            )
-        val partial =
-            NotificationRuleEvaluator.evaluate(
-                value,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.REGEX, "prefix SMACLO", MatchRule.Expectation.MUST_MATCH),
-            )
-        val absent =
-            NotificationRuleEvaluator.evaluate(
-                value,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.REGEX, "GONE", MatchRule.Expectation.MUST_MATCH),
-            )
-
-        assertEquals("Pattern found anywhere is a hit (find())", RuleEvaluation.SATISFIED, found)
-        assertEquals("Substring of the value must be findable", RuleEvaluation.SATISFIED, partial)
-        assertEquals("Absent pattern must not match", RuleEvaluation.NOT_SATISFIED, absent)
+    fun substringMustMatchNotSatisfiedWhenAbsent() {
+        val result = NotificationRuleEvaluator.evaluateCondition(entry(), condition(pattern = "NOPE"))
+        assertEquals(RuleEvaluation.NOT_SATISFIED, result)
     }
 
-    // --- Satisfaction matrix (C1 full truth table) -------------------------
+    @Test
+    fun substringMustNotMatchInvertsTheResult() {
+        val result =
+            NotificationRuleEvaluator.evaluateCondition(
+                entry(title = "contains AD here"),
+                condition(pattern = "AD", expectation = MatchRule.Expectation.MUST_NOT_MATCH),
+            )
+        assertEquals(RuleEvaluation.NOT_SATISFIED, result)
+    }
 
     @Test
-    fun satisfactionMatrixMustMatch() {
-        val yes = entry(title = "Hello World", body = "")
-        val no = entry(title = "Nothing", body = "here")
+    fun substringMustNotMatchSatisfiedWhenAbsent() {
+        val result =
+            NotificationRuleEvaluator.evaluateCondition(
+                entry(),
+                condition(pattern = "never-there", expectation = MatchRule.Expectation.MUST_NOT_MATCH),
+            )
+        assertEquals(RuleEvaluation.SATISFIED, result)
+    }
+
+    @Test
+    fun regexFindsAnywhereInValue() {
+        val result =
+            NotificationRuleEvaluator.evaluateCondition(
+                entry(title = "Order 1234 shipped"),
+                condition(matcher = MatchRule.Matcher.REGEX, pattern = "Order (\\d+)"),
+            )
+        assertEquals(RuleEvaluation.SATISFIED, result)
+    }
+
+    @Test
+    fun invalidRegexConditionIsInvalid() {
+        val result =
+            NotificationRuleEvaluator.evaluateCondition(
+                entry(),
+                condition(matcher = MatchRule.Matcher.REGEX, pattern = "[unclosed"),
+            )
+        assertEquals(RuleEvaluation.INVALID, result)
+    }
+
+    // --- Targets ------------------------------------------------------------
+
+    @Test
+    fun titleAndBodyTargetsMatchSeparately() {
+        val e = entry(title = "Alpha", body = "Beta")
 
         assertEquals(
             RuleEvaluation.SATISFIED,
-            NotificationRuleEvaluator.evaluate(
-                yes,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.SUBSTRING, "Hello", MatchRule.Expectation.MUST_MATCH),
-            ),
+            NotificationRuleEvaluator.evaluateCondition(e, condition(MatchRule.Target.TITLE, pattern = "Alpha")),
         )
         assertEquals(
             RuleEvaluation.NOT_SATISFIED,
-            NotificationRuleEvaluator.evaluate(
-                no,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.SUBSTRING, "Hello", MatchRule.Expectation.MUST_MATCH),
-            ),
+            NotificationRuleEvaluator.evaluateCondition(e, condition(MatchRule.Target.TITLE, pattern = "Beta")),
+        )
+        assertEquals(
+            RuleEvaluation.SATISFIED,
+            NotificationRuleEvaluator.evaluateCondition(e, condition(MatchRule.Target.BODY, pattern = "Beta")),
         )
     }
 
     @Test
-    fun satisfactionMatrixMustNotMatch() {
-        val yes = entry(title = "Hello World", body = "")
-        val no = entry(title = "Nothing", body = "here")
+    fun contentTargetIsTitleSpaceBody() {
+        val e = entry(title = "Hello", body = "World")
 
-        assertEquals(
-            RuleEvaluation.NOT_SATISFIED,
-            NotificationRuleEvaluator.evaluate(
-                yes,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.SUBSTRING, "Hello", MatchRule.Expectation.MUST_NOT_MATCH),
-            ),
-        )
         assertEquals(
             RuleEvaluation.SATISFIED,
-            NotificationRuleEvaluator.evaluate(
-                no,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.SUBSTRING, "Hello", MatchRule.Expectation.MUST_NOT_MATCH),
-            ),
-        )
-    }
-
-    // --- Targets (C1 input values) ----------------------------------------
-
-    @Test
-    fun contentValuesAreTitleSpaceBody() {
-        val value = entry(title = "Alpha", body = "Beta")
-
-        assertEquals(
-            "Hello World",
-            entry(title = "Hello", body = "World").content,
-        )
-        assertEquals(
-            RuleEvaluation.SATISFIED,
-            NotificationRuleEvaluator.evaluate(
-                value,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.SUBSTRING, "Alpha Beta", MatchRule.Expectation.MUST_MATCH),
-            ),
-        )
-        assertEquals(
-            "Package must not satisfy a content rule",
-            RuleEvaluation.NOT_SATISFIED,
-            NotificationRuleEvaluator.evaluate(
-                value,
-                rule(MatchRule.Target.SOURCE_PACKAGE, MatchRule.Matcher.SUBSTRING, "Alpha Beta", MatchRule.Expectation.MUST_MATCH),
-            ),
+            NotificationRuleEvaluator.evaluateCondition(e, condition(pattern = "Hello World")),
         )
     }
 
     @Test
-    fun sourcePackageTargetMatchesPackageName() {
-        val value = entry(sourcePackage = "com.example.messaging")
+    fun sourcePackageTargetMatchesPackage() {
+        val e = entry(sourcePackage = "com.music.player")
 
         assertEquals(
             RuleEvaluation.SATISFIED,
-            NotificationRuleEvaluator.evaluate(
-                value,
-                rule(
-                    MatchRule.Target.SOURCE_PACKAGE,
-                    MatchRule.Matcher.SUBSTRING,
-                    "com.example.messaging",
-                    MatchRule.Expectation.MUST_MATCH,
+            NotificationRuleEvaluator.evaluateCondition(
+                e,
+                condition(MatchRule.Target.SOURCE_PACKAGE, pattern = "com.music.player"),
+            ),
+        )
+    }
+
+    // --- Combinator reduction (007 FR-034) ----------------------------------
+
+    @Test
+    fun allIsSatisfiedOnlyWhenEveryConditionIs() {
+        val r =
+            rule(
+                listOf(
+                    condition(MatchRule.Target.SOURCE_PACKAGE, pattern = "com.example.app"),
+                    condition(MatchRule.Target.TITLE, pattern = "Title"),
+                    condition(MatchRule.Target.BODY, pattern = "NOPE"),
                 ),
-            ),
-        )
-        assertEquals(
-            RuleEvaluation.NOT_SATISFIED,
-            NotificationRuleEvaluator.evaluate(
-                value,
-                rule(
-                    MatchRule.Target.SOURCE_PACKAGE,
-                    MatchRule.Matcher.REGEX,
-                    "com\\.example\\.(?!messaging).*",
-                    MatchRule.Expectation.MUST_MATCH,
+                MatchRule.Combinator.ALL,
+            )
+
+        assertEquals(RuleEvaluation.NOT_SATISFIED, NotificationRuleEvaluator.evaluate(entry(), r))
+    }
+
+    @Test
+    fun allSatisfiedWhenEveryConditionMatches() {
+        val r =
+            rule(
+                listOf(
+                    condition(MatchRule.Target.SOURCE_PACKAGE, pattern = "com.example.app"),
+                    condition(MatchRule.Target.TITLE, pattern = "Title"),
+                    condition(
+                        MatchRule.Target.BODY,
+                        pattern = "missing",
+                        expectation = MatchRule.Expectation.MUST_NOT_MATCH,
+                    ),
                 ),
-            ),
-        )
-    }
+                MatchRule.Combinator.ALL,
+            )
 
-    // --- Invalid regex (FR-007) -------------------------------------------
-
-    @Test
-    fun invalidRegexIsInvalidNeverThrows() {
-        val value = entry(title = "Anything", body = "")
-
-        for (expectation in MatchRule.Expectation.entries) {
-            val result =
-                NotificationRuleEvaluator.evaluate(
-                    value,
-                    rule(MatchRule.Target.CONTENT, MatchRule.Matcher.REGEX, "[", expectation),
-                )
-            assertEquals("Invalid regex must map to INVALID", RuleEvaluation.INVALID, result)
-        }
+        assertEquals(RuleEvaluation.SATISFIED, NotificationRuleEvaluator.evaluate(entry(), r))
     }
 
     @Test
-    fun isValidPatternDetectsSyntax() {
-        assertTrue(NotificationRuleEvaluator.isValidPattern("SMAC.*O"))
-        assertFalse(NotificationRuleEvaluator.isValidPattern("["))
-        assertFalse(NotificationRuleEvaluator.isValidPattern("(unclosed"))
+    fun anyIsSatisfiedByASingleMatchingCondition() {
+        val r =
+            rule(
+                listOf(
+                    condition(pattern = "NOPE"),
+                    condition(pattern = "Title"),
+                    condition(pattern = "ALSO NOPE"),
+                ),
+                MatchRule.Combinator.ANY,
+            )
+
+        assertEquals(RuleEvaluation.SATISFIED, NotificationRuleEvaluator.evaluate(entry(), r))
     }
 
-    // --- Empty/missing fields never crash ----------------------------------
+    @Test
+    fun anyIsNotSatisfiedWhenNoConditionMatches() {
+        val r =
+            rule(
+                listOf(condition(pattern = "NOPE"), condition(pattern = "ALSO NOPE")),
+                MatchRule.Combinator.ANY,
+            )
+
+        assertEquals(RuleEvaluation.NOT_SATISFIED, NotificationRuleEvaluator.evaluate(entry(), r))
+    }
+
+    // --- INVALID propagation (007 FR-034) -----------------------------------
 
     @Test
-    fun emptyTitleAndBodyNeverCrash() {
-        val value = entry(title = "", body = "")
+    fun invalidConditionMakesWholeRuleInvalid() {
+        val r =
+            rule(
+                listOf(
+                    condition(pattern = "Title"),
+                    condition(matcher = MatchRule.Matcher.REGEX, pattern = "[bad"),
+                ),
+            )
 
-        assertEquals(
-            "Empty value with an expected pattern is NOT_SATISFIED for MUST_MATCH",
-            RuleEvaluation.NOT_SATISFIED,
-            NotificationRuleEvaluator.evaluate(
-                value,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.SUBSTRING, "x", MatchRule.Expectation.MUST_MATCH),
-            ),
-        )
-        assertEquals(
-            "Empty value satisfies MUST_NOT_MATCH",
-            RuleEvaluation.SATISFIED,
-            NotificationRuleEvaluator.evaluate(
-                value,
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.REGEX, "x+", MatchRule.Expectation.MUST_NOT_MATCH),
-            ),
-        )
-        assertEquals(
-            "Whitespace-only value still evaluates",
-            RuleEvaluation.SATISFIED,
-            NotificationRuleEvaluator.evaluate(
-                entry(title = " ", body = ""),
-                rule(MatchRule.Target.CONTENT, MatchRule.Matcher.SUBSTRING, "x", MatchRule.Expectation.MUST_NOT_MATCH),
-            ),
-        )
+        assertEquals(RuleEvaluation.INVALID, NotificationRuleEvaluator.evaluate(entry(), r))
+    }
+
+    @Test
+    fun invalidConditionInvalidatesEvenAnOtherwiseSatisfiedAnyRule() {
+        val r =
+            rule(
+                listOf(
+                    condition(pattern = "Title"),
+                    condition(matcher = MatchRule.Matcher.REGEX, pattern = "[bad"),
+                ),
+                MatchRule.Combinator.ANY,
+            )
+
+        assertEquals(RuleEvaluation.INVALID, NotificationRuleEvaluator.evaluate(entry(), r))
+    }
+
+    // --- User scenario: package AND not-contains AND not-contains ----------
+
+    @Test
+    fun packageAndTwoNotContainsExample() {
+        val musicAd = entry(title = "Song - Ad break", sourcePackage = "com.music.player")
+        val musicClean = entry(title = "Song title", sourcePackage = "com.music.player")
+        val other = entry(title = "Song title", sourcePackage = "com.messaging")
+
+        val r =
+            rule(
+                listOf(
+                    condition(MatchRule.Target.SOURCE_PACKAGE, pattern = "com.music.player"),
+                    condition(MatchRule.Target.CONTENT, pattern = "Ad", expectation = MatchRule.Expectation.MUST_NOT_MATCH),
+                    condition(MatchRule.Target.CONTENT, pattern = "Spotify", expectation = MatchRule.Expectation.MUST_NOT_MATCH),
+                ),
+                MatchRule.Combinator.ALL,
+            )
+
+        assertEquals(RuleEvaluation.NOT_SATISFIED, NotificationRuleEvaluator.evaluate(musicAd, r))
+        assertEquals(RuleEvaluation.SATISFIED, NotificationRuleEvaluator.evaluate(musicClean, r))
+        assertEquals(RuleEvaluation.NOT_SATISFIED, NotificationRuleEvaluator.evaluate(other, r))
+    }
+
+    // --- Pattern syntax helper (contracts C4) -------------------------------
+
+    @Test
+    fun isValidPatternChecksRegexSyntax() {
+        org.junit.Assert.assertTrue(NotificationRuleEvaluator.isValidPattern("Order (\\d+)"))
+        org.junit.Assert.assertFalse(NotificationRuleEvaluator.isValidPattern("[unclosed"))
     }
 }

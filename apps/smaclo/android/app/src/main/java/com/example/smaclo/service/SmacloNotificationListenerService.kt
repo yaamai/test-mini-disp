@@ -4,6 +4,7 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.example.smaclo.ble.NotificationIconMapper
+import com.example.smaclo.data.AppSettings
 import com.example.smaclo.data.NotificationSummary
 import com.example.smaclo.log.AppLogger
 import com.example.smaclo.notification.NotificationHistoryEntry
@@ -12,6 +13,7 @@ import com.example.smaclo.notification.NotificationIconResolver
 import com.example.smaclo.notification.NotificationRuleFormatter
 import com.example.smaclo.notification.NotificationRuleStore
 import com.example.smaclo.notification.NotificationTransferGate
+import com.example.smaclo.notification.PackageFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -55,8 +57,22 @@ class SmacloNotificationListenerService : NotificationListenerService() {
             return
         }
 
-        // Skip our own notifications
-        if (sbn.packageName == packageName) {
+        // Skip our own notifications. Skip packages blocked by the (temporary)
+        // package filter (007 FR-036): blocked packages are excluded BEFORE
+        // capture - they never enter the history and never transfer.
+        val isSelf = sbn.packageName == packageName
+        val appSettings = AppSettings(this)
+        if (
+            isSelf ||
+            !PackageFilter.shouldCapture(
+                sourcePackage = sbn.packageName,
+                blocked = appSettings.blockedPackages,
+                enabled = appSettings.blockedPackagesFilterEnabled,
+            )
+        ) {
+            if (!isSelf) {
+                AppLogger.d(TAG, "Skipping filtered package: ${sbn.packageName}")
+            }
             return
         }
 

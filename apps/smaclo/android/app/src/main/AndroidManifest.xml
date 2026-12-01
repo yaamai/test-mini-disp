@@ -80,6 +80,12 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Match-debug screen (007 FR-035) -->
+        <activity
+            android:name=".workbench.RuleDebugActivity"
+            android:exported="false"
+            android:label="@string/rule_debug_title" />
+
         <!-- Sync interval settings (005 FR-030) -->
         <activity
             android:name=".settings.SettingsActivity"
