@@ -18,7 +18,6 @@ jobs:
           ${{ runner.os }}-gradle-
     - name: Build
       run: |
-        . ~/.bash_profile
         jenv global 11  # switch java version
         bash ./gradlew assemble
     - name: Archive apk
