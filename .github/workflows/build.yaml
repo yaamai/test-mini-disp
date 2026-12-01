@@ -20,6 +20,7 @@ jobs:
       run: |
         ls -al
         jenv global 11  # switch java version
+        gradle wrapper
         bash ./gradlew assemble
     - name: Archive apk
       uses: actions/upload-artifact@v4
