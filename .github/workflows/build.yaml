@@ -22,8 +22,9 @@ jobs:
         jenv global 17  # switch java version
         cd apps/smaclo
         bash ./gradlew assemble
+        find . -name "*.apk"
     - name: Archive apk
       uses: actions/upload-artifact@v4
       with:
         name: apk
-        path: build/app/outputs/apk
+        path: apps/smaclo/android/app/build/outputs/apk/debug/
