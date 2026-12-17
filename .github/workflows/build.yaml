@@ -49,5 +49,5 @@ jobs:
         repo_token: ${{ secrets.GITHUB_TOKEN }}
         file: ${{steps.sign_apk.outputs.signedReleaseFile}}
         asset_name: smaclo.apk
-        tag: ${{ github.ref }}
+        tag: rolling-${{ github.run_number }}
         overwrite: true
